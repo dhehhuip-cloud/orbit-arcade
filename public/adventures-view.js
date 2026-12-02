@@ -1,3 +1,4 @@
+import {coastMaterial} from './coast-materials.js';
 import {npcClips} from './npc-clips.js';
 import * as T from './three.js';
 import {coastHeight,coastCrab,coastStops,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
@@ -99,34 +100,79 @@ export function coastSights(stage,box,sign){
   };
 }
 
-export function mineScene(stage,box,sign){
-  const walls=[],supports=[],rails=[];
-  for(let i=0;i<28;i++){
-    const z=36-i*2.7,offset=Math.sin(i*.7)*1.4;
-    for(const side of [-1,1]){
-      walls.push([side*(23.5+offset),2.2,z,3.15,5.8,2.5,i%2?0x504958:0x605268,i*.19]);
-      if(i%4===0){
-        const x=(9+offset)*side;
-        supports.push([x,2.1,z,.34,4.3,.46,0x826454],[x,3.89,z,1.89,.29,.41,0x8d6859,side*.19]);
-        add(stage,solid(new T.BoxGeometry(.34,.52,.34),0xffd897,0xb97737),x,2.92,z+.29);
+function mineTunnel(){
+  const vertices=[],colors=[],triangles=[];
+  const length=50,ring=28,width=ring+1;
+  const stone=new T.Color();
+  for(let row=0;row<=length;row++){
+    const z=-38.6+row*77.2/length;
+    for(let cell=0;cell<=ring;cell++){
+      const angle=cell/ring*Math.PI;
+      const wave=Math.sin(row*1.61+cell*1.53)*.19+Math.sin(row*.8-cell*.54)*.16;
+      const x=Math.cos(angle)*(24.7+wave);
+      const y=Math.sin(angle)*(9.5+2.8*wave)-.24;
+      vertices.push(x,y,z);
+      stone.setHex(cell%5===0?0x665652:0x51484a).multiplyScalar(1.02+wave*.42);
+      colors.push(stone.r,stone.g,stone.b);
+      if(row&&cell){
+        const i=row*width+cell;
+        triangles.push(i-width-1,i-width,i-1,i-width,i,i-1);
       }
     }
-    if(i%3===0) walls.push([offset,5.88,z,7.5,1.72,2.2,0x50455b,i*.37]);
-    rails.push([0,.06,z,3.4,.12,.28,0x7a5d53]);
   }
-  const mineralSeams=[];
-  for(let i=0;i<86;i++){
-    const side=i%2?1:-1,z=34-i*.82,x=side*(22.1+Math.sin(i*.67)*1.22);
-    const tint=[0xa387a9,0x8e7a9f,0x866b7d,0xb39b8f][i%4];
-    mineralSeams.push([x,.62+Math.abs(Math.cos(i*1.92))*3.14,z,.13+(i%3)*.08,1.15,.28,tint,i*.91]);
+  const cave=new T.BufferGeometry();
+  cave.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  cave.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  cave.setIndex(triangles);
+  cave.computeVertexNormals();
+  return new T.Mesh(cave,coastMaterial('stone',{vertexColors:true,side:T.DoubleSide,roughness:.95}));
+}
+
+export function mineScene(stage,box,sign){
+  stage.add(mineTunnel());
+  const bed=new T.Mesh(new T.PlaneGeometry(50,78),coastMaterial('gravel',{color:0x625146,roughness:.97}));
+  bed.rotateX(-Math.PI/2);
+  bed.position.y=-.018;
+  stage.add(bed);
+  for(const z of [-38.4,38.4]){
+    const face=box(stage,0,4.3,z,49,9.3,.37,0x504441);
+    face.material.dispose();
+    face.material=coastMaterial('stone',{color:0x504441,roughness:.96});
   }
-  batch(stage,new T.DodecahedronGeometry(1),walls);
-  batch(stage,new T.OctahedronGeometry(1),mineralSeams);
-  batch(stage,new T.BoxGeometry(),supports.concat(rails));
-  for(const x of [-.89,.89]) box(stage,x,.082,0,.11,.12,74,0xaea2a1);
+  const timbers=[],sleepers=[],debris=[];
+  for(let i=0;i<34;i++){
+    const z=-37+i*2.21;
+    sleepers.push([0,.051,z,3.1,.066,.22,i%2?0x654c38:0x745541]);
+    for(const side of [-1,1]){
+      debris.push([side*(17+2*Math.sin(i*2.4)),.2,z+Math.sin(i)*.48,.45,.27,.31,i%2?0x4e4442:0x766458,i*.4]);
+      if(i%5===1) timbers.push([side*3.2,2.04,z,.24,4.12,.28,0x85664a]);
+    }
+    if(i%5===1){
+      timbers.push([0,4.13,z,6.77,.25,.28,0x71563f]);
+      for(const side of [-1,1]){
+        const brace=box(stage,side*2.81,3.74,z,.16,1.17,.21,0x8e694c);
+        brace.rotation.z=-side*.72;
+      }
+      add(stage,solid(new T.CylinderGeometry(.126,.16,.32,8),0xffd09b,0xc47736),.29,3.83,z+.29);
+    }
+  }
+  batch(stage,new T.DodecahedronGeometry(1),debris);
+  batch(stage,new T.BoxGeometry(),timbers.concat(sleepers));
+  for(const x of [-.89,.89]){
+    const rail=box(stage,x,.105,0,.08,.10,74,0x696a65);
+    rail.material.roughness=.43;
+    rail.material.metalness=.41;
+    box(stage,x,.063,0,.17,.036,74,0x534d45);
+  }
+  const lamps=[-28,-7,15,30].map(z=>{
+    const lamp=new T.PointLight(0xffbe80,28,15,2);
+    lamp.position.set(.29,3.78,z);
+    stage.add(lamp);
+    return lamp;
+  });
   box(stage,mineBench[0],.55,mineBench[1],3.2,1.1,1.45,0x997357);
   box(stage,mineBench[0],1.13,mineBench[1],3.3,.19,1.52,0xd8a775);
-  sign(stage,'곡괭이 작업대',...([mineBench[0],2.7,mineBench[1]]),'#ffeacc',.74);
+  sign(stage,'곡괭이 작업대',mineBench[0],2.7,mineBench[1],'#ffeacc',.74);
   sign(stage,'솔라 만으로',0,2.85,35.8,'#fff2d4',.67);
   sign(stage,'심층 광맥',0,3.6,-33,'#d7bcff',.77);
   const models=mineOres.map(([x,z])=>{
@@ -142,6 +188,7 @@ export function mineScene(stage,box,sign){
     return {root,gem,colors,tier:-1,rock};
   });
   return (time,p)=>{
+    for(const lamp of lamps) lamp.intensity=31*(1-T.MathUtils.smoothstep(Math.abs(p.z-lamp.position.z),18,36));
     for(const ore of p.oreNodes??[]){
       const model=models[ore.slot];
       model.gem.visible=ore.hp>0;

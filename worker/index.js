@@ -348,8 +348,8 @@ async function sync(data,db,request,remote) {
   }
   const reads=[
     instance?
-      query("SELECT s.state,s.updated FROM presence s JOIN orbit_accounts a ON a.profile_id=s.owner WHERE json_extract(state,'$.instance')=? AND json_extract(state,'$.mode')=? AND s.id<>? AND s.updated>? ORDER BY s.updated DESC LIMIT 23",instance,p.mode,id,now-peerGrace):
-      query("SELECT s.state,s.updated FROM presence s JOIN orbit_accounts a ON a.profile_id=s.owner WHERE s.room=? AND COALESCE(json_extract(state,'$.instance'),'')='' AND json_extract(state,'$.mode')=? AND s.id<>? AND s.updated>? ORDER BY s.updated DESC LIMIT 23",room,p.mode,id,now-peerGrace),
+      query("SELECT s.state,s.updated,s.owner FROM presence s JOIN orbit_accounts a ON a.profile_id=s.owner WHERE json_extract(state,'$.instance')=? AND json_extract(state,'$.mode')=? AND s.owner<>? AND s.updated>? ORDER BY s.updated DESC,s.id LIMIT 23",instance,p.mode,account,now-peerGrace):
+      query("SELECT s.state,s.updated,s.owner FROM presence s JOIN orbit_accounts a ON a.profile_id=s.owner WHERE s.room=? AND COALESCE(json_extract(state,'$.instance'),'')='' AND json_extract(state,'$.mode')=? AND s.owner<>? AND s.updated>? ORDER BY s.updated DESC,s.id LIMIT 23",room,p.mode,account,now-peerGrace),
     query('SELECT seq,name,text,player_id,sent FROM messages WHERE room=? AND seq>? AND sent>? ORDER BY seq LIMIT 30',scope,p.cursor,now-60000),
     ...(p.mode==='hub'?[]:[query('SELECT first,second,started FROM orbit_high_fives WHERE scope=? AND started>? ORDER BY started',scope,now-2400)])
   ];
@@ -369,7 +369,10 @@ async function sync(data,db,request,remote) {
   writes.push(query('INSERT INTO presence(id,owner,room,state,updated) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room,state=excluded.state,updated=excluded.updated WHERE excluded.updated>=presence.updated',id,account,room,JSON.stringify(p),now));
   const results=await db.batch([...writes,...reads]);
   const [presence,chats,pairs,adventure]=results.slice(writes.length);
-  const players=presence.results.map(other=>{
+  const seen=new Set();
+  const players=presence.results.flatMap(other=>{
+    if(seen.has(other.owner)) return [];
+    seen.add(other.owner);
     const peer=JSON.parse(other.state);
     return {...publicPlayer(peer,now,other.updated),motionTrail:peer.motionTrail,
       moveVx:peer.moveVx,moveVz:peer.moveVz};

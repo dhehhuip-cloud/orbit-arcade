@@ -27,9 +27,11 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
 
   const panorama=harborDetail(group);
   pierFittings(group);
-  const terrain=new T.PlaneGeometry(620,820,124,164);
-  terrain.rotateX(-Math.PI/2);
-  terrain.translate(-100,0,0);
+  const terrain=shoreGeometry(122,(u,z)=>{
+    const shore=coastShore(z);
+    const x=u<=1?(T.MathUtils.lerp(-432,shore,u)):shore+(u-1)*240;
+    return [x,x<=shore?coastHeight(x,z):Math.max(-5,-(x-shore)*.26),z];
+  },120);
   const vertices=terrain.attributes.position;
   const colors=[];
   const grass=new T.Color(0x75866d), sand=new T.Color(0xe0c197), wetSand=new T.Color(0xaf947d), stone=new T.Color(0x829389);
@@ -37,7 +39,6 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   for(let i=0;i<vertices.count;i++){
     const x=vertices.getX(i),z=vertices.getZ(i),shore=coastShore(z);
     const height=coastHeight(x,z);
-    vertices.setY(i,x>shore?Math.max(-5,-(x-shore)*.26):height);
     const blend=T.MathUtils.smoothstep(x-shore,-32,-5);
     const grain=.91+.09*Math.sin(x*.29+Math.sin(z*.21))*Math.cos(z*.42);
     const wet=T.MathUtils.smoothstep(x-shore,-8,1)*.75;
@@ -54,9 +55,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
       void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:waterFragment
   });
-  const sea=new T.Mesh(new T.PlaneGeometry(1600,1650),water);
-  sea.rotation.x=-Math.PI/2;
-  sea.position.set(360,-.34,0);
+  const sea=new T.Mesh(shoreGeometry(18,(u,z)=>[coastShore(z)+1.20+u*1550,-.34,z]),water);
   group.add(sea);
 
   const cube=new T.BoxGeometry(1,1,1);
@@ -101,7 +100,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   for(let i=1;i<=8;i++) road(-195+i*31,5,8,412);
   road(96,-38,10,586);
   for(let i=1;i<=12;i++) road(-25,-195+i*31,241,7.3);
-  road(22,112,252,11);
+  road(10.65,112,229.3,11);
   road(-32,6,245,12);
   const breeze=buildPalms(group);
   for(let i=0;i<46;i++){
@@ -231,6 +230,27 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     }
     return lighting;
   };
+}
+
+// Both meshes use the same regularly sampled shoreline, including their hidden overlap.
+function shoreGeometry(columns,point,landColumns=columns){
+  const vertices=[],triangles=[];
+  const rows=200,stride=columns+1;
+  for(let row=0;row<=rows;row++){
+    const z=row===0?-1100:row===rows?1100:(row-rows/2)*4.1;
+    for(let column=0;column<=columns;column++){
+      vertices.push(...point(column/landColumns,z));
+      if(row&&column){
+        const end=row*stride+column;
+        triangles.push(end-stride-1,end-1,end-stride,end-stride,end-1,end);
+      }
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(triangles);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function harborDetail(group){

@@ -81,8 +81,8 @@ export const onCoastFoot=p=>p.mode==='coast'&&p.ground&&!p.ride&&!p.passenger&&!
 export const atCafeCounter=p=>onCoastFoot(p)&&!p.sitting&&Math.abs(p.x-cafe.x)<5.5&&
   Math.abs(p.z-cafe.z)<4.2&&near(p,...cafe.counter,3.3);
 export function coastSolid(x,y,z,radius=.34){
-  if(townShops.some(shop=>Math.abs(x-shop.x)<4.3&&Math.abs(z-shop.z)<3.4&&shopWalls.some(
-      ([dx,dz,w,d,h])=>y<h&&Math.abs(x-shop.x-dx)<w/2+radius&&Math.abs(z-shop.z-dz)<d/2+radius))) return true;
+  if(townShops.some(shop=>Math.abs(x-shop.x)<4.3&&Math.abs(z-shop.z)<3.4&&(Math.abs(x-shop.x)<4.06+radius&&Math.abs(z-shop.z)<3.12+radius&&Math.abs(y-3.37)<.08+radius||shopWalls.some(
+      ([dx,dz,w,d,h])=>y<h&&Math.abs(x-shop.x-dx)<w/2+radius&&Math.abs(z-shop.z-dz)<d/2+radius)))) return true;
   if(y<21&&Math.hypot(x-110,z+292)<Math.max(1.72,3.38-y*.071)+radius) return true;
   if(Math.abs(x-82)<4+radius&&Math.abs(z-103)<4+radius&&y<6) return true;
   if(Math.abs(x-cafe.x)<7&&Math.abs(z-cafe.z)<6&&
@@ -310,13 +310,13 @@ export const townNPCs=[
   {name:'부두지기 윤',x:170,z:113,color:0x619ec8,line:'부두 끝에서는 낚싯바늘을 던질 수 있어요.'},
   {name:'등대지기 미라',x:100,z:-284,color:0x9c92ff,line:'등대에서 보는 밤바다는 하루의 끝을 쉬어 가기에 좋아요.'},
   {name:'카페 직원 새봄',x:136,z:91.45,color:0xf2bd83,line:'어서 오세요. 어떤 음료로 드릴까요?',shop:'cafe'},
-  {name:'낚시용품점 주인 파람',x:150,z:103.25,shop:2,color:0x5587a0,line:'처음 낚시하러 왔나요? 부두 끝에서 낚싯대를 던져 봐요.'},
+  {name:'낚시용품점 주인 파람',x:154,z:99.75,shop:2,color:0x5587a0,line:'처음 낚시하러 왔나요? 부두 끝에서 낚싯대를 던져 봐요.'},
   {name:'광부 솔',x:83,z:130,color:0xe7ae52,line:'광산 안쪽에서 금빛으로 빛나는 광석을 찾아보세요.'}
 ];
 export const townShops=[
   {name:'하버 베이커리',x:108,z:87,color:0xeca281,item:'꿀버터 스콘',price:20},
   {name:'파도 꽃방',x:120,z:86,color:0x8eb8a2,item:'노을 꽃다발',price:32},
-  {name:'수평선 낚시용품점',x:150,z:105,color:0x91aece,item:'유리 찌 기념품',price:25}
+  {name:'수평선 낚시용품점',x:154,z:101.5,color:0x91aece,item:'유리 찌 기념품',price:25}
 ];
 export const shopWalls=[
   [-3.8,0,.22,5.7,3.4],[3.8,0,.22,5.7,3.4],[0,-2.85,7.6,.22,3.4],

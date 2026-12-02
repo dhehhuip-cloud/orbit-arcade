@@ -1,24 +1,36 @@
 import * as T from './three.js';
 
-export function addAvatarLimbs(shell,box,color){
+export function addAvatarLimbs(shell,box,color,skin=0xdba482){
   const legs=[],arms=[];
+  const fabric=new T.MeshStandardMaterial({color,roughness:.92});
+  const denim=new T.MeshStandardMaterial({color:0x35404c,roughness:.92});
+  const knit=new T.MeshStandardMaterial({color:0x29333d,roughness:.88});
+  const leather=new T.MeshStandardMaterial({color:0x53483c,roughness:.74});
+  const sole=new T.MeshStandardMaterial({color:0xc1ada0,roughness:.92});
+  const hand=new T.MeshStandardMaterial({color:skin,roughness:.8});
+  const shape=(parent,geometry,material,x,y,z)=>{
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
+    parent.add(mesh);
+    return mesh;
+  };
   for(const side of [-1,1]){
-    const hip=new T.Group(),knee=new T.Group(),shoulder=new T.Group();
-    hip.position.set(side*.17,.46,0);
-    knee.position.y=-.23;
-    shoulder.position.set(side*.43,1.06,0);
+    const hip=new T.Group(),knee=new T.Group(),ankle=new T.Group(),shoulder=new T.Group();
+    hip.position.set(side*.112,.746,0);
+    knee.position.y=-.326;
+    ankle.position.y=-.31;
+    shoulder.position.set(side*.264,1.255,.006);
     shell.add(hip,shoulder);
     hip.add(knee);
-    const limb=(parent,radius,length,y,tint)=>{
-      const tube=new T.Mesh(new T.CapsuleGeometry(radius,length,4,8),new T.MeshStandardMaterial({color:tint}));
-      tube.position.y=y;
-      parent.add(tube);
-    };
-    limb(hip,.124,.024,-.12,0x272946);
-    limb(knee,.105,.036,-.115,0x272946);
-    limb(shoulder,.102,.35,-.251,color);
-    limb(shoulder,.076,.023,-.49,0xf7dfc7);
-    legs.push({hip,knee});
+    knee.add(ankle);
+    shape(hip,new T.CapsuleGeometry(.09,.21,5,10),denim,0,-.143,0).scale.z=1.08;
+    shape(knee,new T.CapsuleGeometry(.073,.17,5,10),denim,0,-.147,0);
+    shape(ankle,new T.SphereGeometry(1,12,9),leather,0,-.032,.057).scale.set(.085,.080,.147);
+    shape(ankle,new T.CapsuleGeometry(.057,.156,4,9),sole,0,-.078,.053).rotateX(Math.PI/2).scale.z=.46;
+    shape(shoulder,new T.CapsuleGeometry(.069,.365,5,10),fabric,0,-.194,0);
+    shape(shoulder,new T.CylinderGeometry(.055,.061,.041,10),knit,0,-.429,0);
+    shape(shoulder,new T.CapsuleGeometry(.041,.064,5,9),hand,0,-.479,.01).scale.z=.77;
+    legs.push({hip,knee,ankle});
     arms.push(shoulder);
   }
   const rod=new T.Group();
@@ -57,13 +69,17 @@ export function animateAvatar(avatar,pose,now,dt,speed,partner,sharedTime){
   shell.rotation.x=flight*(.075+(pose.vy??0)*.014)-.11*bend;
   const seat=pose.seatAt?clamp((now-pose.seatAt)/230,0,1):1;
   const sit=pose.sitting?seat:pose.seatAt?1-seat:0;
+  const pacing=strideStrength*(1-sit)*(1-flight);
   const cycle=avatar.pedal=(avatar.pedal??0)+speed*dt*1.27;
-  shell.position.y=(pose.mode==='coast'?.07:.33)*sit+(pedaling?.22:0)-.18*bend;
-  for(const [i,{hip,knee}] of legs.entries()){
-    const gait=Math.sin(stride+i*Math.PI)*.53*strideStrength;
+  shell.position.y=(pose.mode==='coast'?-.19:.09)*sit+(pedaling?.14:0)-.16*bend+.031*pacing*(1-Math.cos(stride*2));
+  shell.rotation.z=Math.sin(stride)*pacing*.06;
+  for(const [i,{hip,knee,ankle}] of legs.entries()){
+    const step=Math.sin(stride+i*Math.PI);
+    const gait=step*.56*strideStrength;
     hip.rotation.x=pedaling?-.94+.49*Math.sin(cycle+i*Math.PI):gait*(1-sit)-1.56*sit-.54*bend+lift*(i?-.69:-.95);
-    knee.rotation.x=pedaling?1.15+.43*Math.cos(cycle+i*Math.PI):1.52*sit+bend+lift*(i?.82:1.13);
-    arms[i].rotation.set(pedaling?-1.16:-gait*.53*(1-sit)-.27*sit-lift*(i?.83:.96),0,flight*(i?.19:-.19));
+    knee.rotation.x=pedaling?1.15+.43*Math.cos(cycle+i*Math.PI):1.52*sit+bend+lift*(i?.82:1.13)+Math.max(0,-step)*pacing*.55;
+    ankle.rotation.x=-Math.min(.48,knee.rotation.x*.45)*pacing+flight*.18;
+    arms[i].rotation.set(pedaling?-1.16:-gait*.53*(1-sit)-.27*sit-lift*(i?.83:.96),0,(i?1:-1)*(.10+flight*.15));
     arms[i].scale.y=1;
   }
 

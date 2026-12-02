@@ -166,7 +166,7 @@ try {
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));
   viewport.append(renderer.domElement);
 } catch {
-  el('objective').textContent='이 브라우저에서 WebGL을 사용할 수 없어요.';
+  el('graphics-status').hidden=false;
 }
 const camera=new T.PerspectiveCamera(66,1,.07,270);
 scene.add(camera);
@@ -356,10 +356,10 @@ function build(next) {
   }
   const starGeometry=new T.BufferGeometry();
   starGeometry.setAttribute('position',new T.BufferAttribute(stars,3));
-  if(onCoast||mode==='house'||mode==='metro') starGeometry.dispose();
+  if(onCoast||mode==='house'||mode==='metro'||mode==='mine') starGeometry.dispose();
   else scenery.add(new T.Points(starGeometry,new T.PointsMaterial({color:0xdedaff,size:.13})));
   if(mode==='explore') buildOutpost();
-  for(const [x,y,z,w,d,c] of mode==='explore'?[]:(maps[mode]??[])) {
+  for(const [x,y,z,w,d,c] of (mode==='explore'||mode==='mine')?[]:(maps[mode]??[])) {
     box(scenery,x,y-.52,z,w,1.04,d,c);
     box(scenery,x,y-.73,z,w+.12,.16,d+.12,games[mode].color);
     const grid=new T.GridHelper(w,Math.max(2,Math.round(w)),c,0x747da0);
@@ -462,32 +462,46 @@ function makeAvatar(p,stage=scene,showName=true) {
   const root=new T.Group();
   const shell=new T.Group();
   root.add(shell);
-  const body=mesh(shell,new T.CapsuleGeometry(.31,.11,6,14),palette[p.color],0,.80,0);
-  body.scale.z=.68;
-  const head=mesh(shell,new T.SphereGeometry(.30,17,12),0xf7dfc7,0,1.32,.01);
-  head.scale.set(.98,.86,.89);
-  const hair=mesh(shell,new T.SphereGeometry(.31,17,9,0,Math.PI*2,0,1.35),0x303141,0,1.33,-.02);
-  hair.scale.set(1,.89,.94);
-  const limbs=addAvatarLimbs(shell,box,palette[p.color]);
-  for(const x of [-.17,.17]) box(shell,x*.76,1.33,.255,.058,.062,.018,0x333451);
-  if(p.color===4) {
-    const visor=box(shell,0,1.32,.27,.48,.21,.12,0x233755);
-    visor.material.emissive.setHex(0x193353);
-    box(shell,0,1.57,0,.65,.16,.57,0x86c6ff);
-  }
-  if(p.color===5) {
-    box(shell,0,1.6,0,.68,.12,.55,0xffd057);
-    for(const x of [-.23,0,.23]) box(shell,x,1.73,0,.12,.17,.12,0xffd057);
-  }
-  const accent=box(shell,0,.72,.207,.61,.063,.022,0xb7d9d6);
-  accent.material.roughness=.5;
-  box(shell,0,.89,.209,.17,.15,.032,palette[p.color]??0xb6b0df);
-  box(shell,0,1.253,.255,.098,.023,.02,0xa27b7d);
+  const cloth=new T.Color(palette[p.color]??0x7a9eae).lerp(new T.Color(0x536677),.18).getHex();
+  const skin=0xdba482,hair=0x30292b;
+  const fit=(geometry,color,x,y,z,sx=1,sy=1,sz=1)=>{
+    const part=mesh(shell,geometry,color,x,y,z);
+    part.scale.set(sx,sy,sz);
+    return part;
+  };
+  const sphere=new T.SphereGeometry(1,18,13);
+  const cut=(points)=>new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),16);
+  const body=fit(cut([[.14,.71],[.212,.755],[.204,.88],[.225,1.14],[.268,1.25],[.242,1.31],[.107,1.35]]),cloth,0,0,0,1,1,.72);
+  fit(new T.CapsuleGeometry(.094,.098,5,10),skin,0,1.345,.012,.91,1,.92);
+  fit(sphere,skin,0,1.557,.013,.179,.208,.165);
+  fit(sphere,skin,0,1.448,.038,.133,.092,.123);
+  fit(sphere,skin,0,1.545,.171,.034,.035,.034);
+  const cap=new T.SphereGeometry(1,20,11,0,Math.PI*2,0,1.66);
+  fit(cap,hair,-.007,1.601,-.019,.184,.187,.174).rotation.z=-.16;
+  fit(sphere,hair,-.091,1.664,.091,.108,.068,.077).rotation.z=.32;
+  const limbs=addAvatarLimbs(shell,box,cloth,skin);
   for(const side of [-1,1]){
-    box(shell,side*.17,1.285,.253,.076,.029,.023,0xeab1a1);
-    box(shell,side*.128,1.348,.266,.016,.019,.009,0xf7ede1);
+    fit(sphere,skin,side*.169,1.551,-.001,.03,.051,.036);
+    fit(sphere,0x453733,side*.066,1.611,.162,.035,.009,.018).rotation.z=side*.12;
+    fit(sphere,0x302a2b,side*.061,1.580,.169,.016,.017,.012);
+    fit(sphere,0xf9d6b0,side*.058,1.587,.178,.005,.005,.006);
   }
-  const tag=showName?sign(shell,p.name,0,1.99,0,'#fff7e7',expansion.settings.nick):null;
+  fit(sphere,0xa96f61,0,1.488,.173,.035,.007,.012);
+  const trim=new T.Color(cloth).multiplyScalar(.62).getHex();
+  const piping=fit(new T.TorusGeometry(.094,.014,6,22),trim,0,1.318,.017,1,.83,1);
+  piping.rotateX(Math.PI/2);
+  box(shell,0,1.006,.167,.013,.544,.013,trim);
+  box(shell,.099,1.12,.171,.105,.076,.012,trim);
+  if(p.color===4){
+    const capMesh=fit(new T.SphereGeometry(.191,18,9,0,Math.PI*2,0,1.35),0x405f76,0,1.643,-.008,1,.87,.98);
+    capMesh.rotation.z=.055;
+    fit(sphere,0x405f76,.009,1.658,.135,.143,.021,.11);
+  }
+  if(p.color===5){
+    fit(new T.CylinderGeometry(.148,.182,.082,16),0xb78851,0,1.751,0);
+    fit(new T.CylinderGeometry(.228,.223,.021,22),0xc49c61,0,1.708,.011);
+  }
+  const tag=showName?sign(shell,p.name,0,2.0,0,'#fff7e7',expansion.settings.nick*.7):null;
   root.position.set(p.x,p.y,p.z);
   stage.add(root);
   root.rotation.y=p.heading??0;
@@ -1129,7 +1143,7 @@ function showConversation({speaker,line,npc,quest,cafe,shop}){
 const expansion=bindExpansion(socket,{
   releasePointer,clearControls,showConversation,
   applySettings(){
-    for(const avatar of chars.values()) avatar.tag?.scale.set(3.8*expansion.settings.nick,.71*expansion.settings.nick,1);
+    for(const avatar of chars.values()) avatar.tag?.scale.set(2.66*expansion.settings.nick,.497*expansion.settings.nick,1);
     if(renderer&&renderer.getPixelRatio()>resolutionCap()) renderer.setPixelRatio(resolutionCap());
   },
   firstPerson(){if(!firstPerson) toggleView();},
@@ -1395,14 +1409,16 @@ if(renderer) {
     if(mine){
       const display=predicted?localPosition:mine;
       const seatHeight=mine.seat!=null?.21:0;
-      anchor.set(display.x,display.y+(firstPerson?1.49:1.04)-seatHeight,display.z);
+      anchor.set(display.x,display.y+(firstPerson?(mode==='coast'?1.62:1.49):1.19)-seatHeight,display.z);
       forward.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
       target.copy(anchor);
       if(!firstPerson) {
         let distance=mine.ride===4||mine.passenger?7.6:mode==='house'?3.1:4.9;
-        if(mode==='house'){
+        if(mode==='house'||mode==='mine'){
           // Clip the camera arm against the room's inner bounds.
-          for(const [axis,lower,upper] of [['x',-12.2,12.2],['y',.22,5.1],['z',-10.13,10.2]]){
+          const roomBounds=mode==='mine'?[['x',-24,24],['y',.22,4.82],['z',-38.05,38.05]]:
+            [['x',-12.2,12.2],['y',.22,5.1],['z',-10.13,10.2]];
+          for(const [axis,lower,upper] of roomBounds){
             const component=forward[axis];
             if(component>.001) distance=Math.min(distance,(anchor[axis]-lower)/component);
             if(component<-.001) distance=Math.min(distance,(anchor[axis]-upper)/component);
@@ -1427,6 +1443,12 @@ if(renderer) {
       if(photo) camera.position.copy(photoCameraPosition);
       else if(snap) camera.position.copy(target);
       else camera.position.lerp(target,1-Math.exp(-dt*22));
+      if(mode==='mine'&&!photo){
+        camera.position.x=T.MathUtils.clamp(camera.position.x,-24,24);
+        camera.position.z=T.MathUtils.clamp(camera.position.z,-38.03,38.03);
+        const roof=Math.sqrt(Math.max(.01,1-(camera.position.x/24.36)**2))*8.5-.65;
+        camera.position.y=Math.min(camera.position.y,Math.max(1.67,roof));
+      }
       if(mode==='house'&&!photo){
         camera.position.x=T.MathUtils.clamp(camera.position.x,-12.2,12.2);
         camera.position.y=T.MathUtils.clamp(camera.position.y,.22,5.1);

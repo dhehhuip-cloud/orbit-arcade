@@ -26,24 +26,48 @@ function arch(width,height,depth){
   return new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:9});
 }
 
-function roof(width,depth){
+export function gabledRoof(root,{width,depth,wallWidth,wallDepth,eave,rise,tint,wall}){
   const section=new T.Shape();
   section.moveTo(-width/2,0);
-  section.lineTo(0,1.22);
+  section.lineTo(0,rise);
   section.lineTo(width/2,0);
   section.lineTo(width/2,-.16);
-  section.lineTo(0,1.03);
+  section.lineTo(0,rise-.18);
   section.lineTo(-width/2,-.16);
   section.closePath();
-  return new T.ExtrudeGeometry(section,{depth,bevelEnabled:false});
+  const roof=make(root,new T.ExtrudeGeometry(section,{depth,bevelEnabled:false}),
+    material(tint,.56),0,eave,-depth/2);
+  roof.name='Weatherproof roof';
+  const cap=new T.Shape();
+  cap.moveTo(-wallWidth/2,0);
+  cap.lineTo(wallWidth/2,0);
+  cap.lineTo(wallWidth/2,.22);
+  cap.lineTo(0,rise+.13);
+  cap.lineTo(-wallWidth/2,.22);
+  cap.closePath();
+  const gable=new T.ExtrudeGeometry(cap,{depth:.19,bevelEnabled:false});
+  for(const z of [-wallDepth/2,wallDepth/2-.19]){
+    make(root,gable,wall,0,eave-.23,z).name='Closed gable';
+  }
+  const seam=new T.BoxGeometry(Math.hypot(width/2,rise),.034,.039);
+  const fascia=material(0x454d48,.69);
+  const slope=Math.atan2(rise,width/2);
+  for(let i=0;i<Math.ceil(depth/.64);i++){
+    for(const side of [-1,1]){
+      make(root,seam,fascia,side*width/4,eave+rise/2+.024,-depth/2+.24+i*.61).rotation.z=-side*slope;
+    }
+  }
+  const ridge=new T.CylinderGeometry(.073,.073,depth+.14,9);
+  make(root,ridge,fascia,0,eave+rise,0).rotateX(Math.PI/2);
 }
 
 export function coastShops(stage,box,sign){
   const fabric=[];
   for(const [index,shop] of townShops.entries()){
     const root=place(stage,shop.x,coastHeight(shop.x,shop.z),shop.z);
-    const wood=coastMaterial('wood',{color:0x674d40,roughness:.83}), ceramic=material(index===0?0xbc6453:index===1?0x7d9780:0x557989);
-    const plaster=material(0xf3e2cc), brass=material(0xd49b50,.38);
+    const wood=coastMaterial('wood',{color:0x674d40,roughness:.83});
+    const plaster=material(0xf3e2cc),brass=material(0xd49b50,.38);
+    const ceramic=material(0x647f74,.69);
     const stucco=coastMaterial('plaster',{color:shop.color,roughness:.92});
     box(root,0,.03,0,7.7,.14,5.9,0xbda18a);
     for(const [x,z,w,d,h] of shopWalls){
@@ -53,17 +77,14 @@ export function coastShops(stage,box,sign){
       wall.material=counter?wood:stucco;
       if(counter) box(root,x,h,z,w+.12,.12,d+.16,0xe9c2a1);
     }
-    make(root,roof(8.28,6.25),ceramic,0,3.61,-3.12);
-    for(let i=0;i<9;i++){
-      const z=2.76-i*.68;
-      for(const side of [-1,1]){
-        box(root,side*2.04,4.22,z,4.4,.072,.065,0x544652).rotation.z=-side*.287;
-      }
-    }
-    box(root,0,3.42,2.96,8,.25,.28,0xffe5b9);
+    gabledRoof(root,{width:8.28,depth:6.25,wallWidth:7.82,wallDepth:5.92,eave:3.54,rise:1.23,
+      tint:[0x9f6550,0x657363,0x566d78][index],wall:stucco});
+    box(root,0,3.37,0,7.81,.13,5.92,0xb7a493).name='Inside ceiling';
+    box(root,0,3.2,2.87,7.81,.48,.22,shop.color);
+    box(root,0,3.37,2.99,7.95,.15,.22,0xe7d6b7);
     for(const side of [-1,1]){
-      make(root,arch(1.85,2.05,.15),wood,side*2.25,.63,2.91);
-      make(root,arch(1.61,1.94,.027),material(index===2?0x92b4b7:0xacc3bf,.33),side*2.25,.71,3.06);
+      make(root,arch(1.85,2.05,.15),wood,side*2.25,.63,2.84);
+      make(root,arch(1.61,1.94,.027),material(index===2?0x92b4b7:0xacc3bf,.33),side*2.25,.71,2.99);
       box(root,side*2.25,1.64,3.11,.065,1.78,.07,0xc19774);
       box(root,side*2.25,1.56,3.11,1.64,.082,.08,0xc19774);
       box(root,side*2.25,.65,3.13,2.03,.13,.39,0x876658);

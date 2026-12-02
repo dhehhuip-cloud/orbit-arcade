@@ -1,4 +1,5 @@
 import * as T from './three.js';
+import {gabledRoof} from './coast-buildings.js';
 import {coastMaterial} from './coast-materials.js';
 import {cafe,cafeWalls,coastBenches,coastHeight} from './world.js';
 
@@ -51,25 +52,10 @@ export function buildCoastSocial(scene,sign){
     }else prop(group,x,h/2,z,w,h,d,pale,{finish:'plaster'});
   }
   prop(group,0,3.47,0,11.98,.24,9.5,trim);
-  const standingSeam=new T.Shape();
-  standingSeam.moveTo(-6.39,0);
-  standingSeam.lineTo(0,.91);
-  standingSeam.lineTo(6.39,0);
-  standingSeam.lineTo(6.39,-.15);
-  standingSeam.lineTo(0,.73);
-  standingSeam.lineTo(-6.39,-.15);
-  standingSeam.closePath();
-  const roof=new T.Mesh(new T.ExtrudeGeometry(standingSeam,{depth:10.04,bevelEnabled:false}),
-    new T.MeshStandardMaterial({color:0x3a5254,roughness:.48,metalness:.16}));
-  roof.position.set(0,3.71,-5.02);
-  group.add(roof);
-  for(let i=0;i<17;i++){
-    const z=-4.8+i*.60;
-    for(const side of [-1,1]){
-      const seam=prop(group,side*3.18,4.2,z,6.45,.037,.032,0x667674);
-      seam.rotation.z=-side*.141;
-    }
-  }
+  gabledRoof(group,{width:12.78,depth:10.04,wallWidth:11.84,wallDepth:9.24,eave:3.66,rise:.91,
+    tint:0x465a58,wall:coastMaterial('plaster',{color:pale,roughness:.81})});
+  prop(group,0,3.16,4.51,11.6,.47,.24,pale,{finish:'plaster'});
+  prop(group,5.8,3.16,0,.24,.47,9,pale,{finish:'plaster'});
   for(const x of [-4.8,4.8]){
     prop(group,x,.24,4.53,1.35,.48,.37,0x908577,{finish:'stone'});
     prop(group,x,3.42,4.57,.17,.21,.44,wood,{finish:'wood'});

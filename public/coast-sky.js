@@ -57,22 +57,23 @@ ${atmosphere}
 void main(){
   vec2 q=p.xz;
   float coast=q.x-coastline(q.y);
+  if(coast<0.) discard;
   float t=seconds;
   float longWave=sin(dot(q,vec2(.15,.079))-t*1.11);
   float chop=sin(dot(q,vec2(.48,-.29))+t*1.49);
   float crossWave=sin(dot(q,vec2(.83,.62))-t*1.23);
   float small=sin(dot(q,vec2(2.54,-2.03))+t*2.1);
-  vec3 normal=normalize(vec3(.065*longWave+.038*crossWave,.99,.072*chop+.024*small));
+  vec3 normal=normalize(vec3(.071*longWave+.046*crossWave,.99,.078*chop+.033*small));
   vec3 view=normalize(cameraPosition-p);
   float fresnel=.027+.83*pow(1.-max(dot(normal,view),0.),4.);
   vec3 reflected=reflect(-view,normal);
   vec3 sky=clearSky(reflected,sun,day,sunset);
   float depth=smoothstep(-2.,72.,coast);
-  vec3 shallows=vec3(.082,.36,.29), deep=vec3(.008,.082,.126);
+  vec3 shallows=vec3(.059,.235,.174), deep=vec3(.006,.065,.098);
   vec3 lit=mix(shallows,deep,depth)*mix(vec3(.21,.34,.54),vec3(1.),day);
   vec3 base=mix(lit,sky,fresnel);
   float beam=max(dot(normal,normalize(view+sun)),0.);
-  float spec=pow(beam,132.)*.91+pow(beam,29.)*.21;
+  float spec=pow(beam,170.)*.74+pow(beam,42.)*.093;
   base+=spec*day*mix(vec3(.84,.92,1.),vec3(1.26,.57,.20),sunset);
   float band=sin(coast*1.34-t*1.74+longWave*.5);
   float broken=coastNoise(vec2(coast*1.95,q.y*.91)+vec2(t*.2,0.));

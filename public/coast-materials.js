@@ -20,11 +20,11 @@ const finishes={
     vec2 q=coastSurfacePosition.xz;
     float shore=q.x-coastline(q.y);
     float grain=coastNoise(q*19.)-.5;
-    float patch=coastNoise(q*.23)+.54*coastNoise(q*.61+12.);
+    float mottling=coastNoise(q*.23)+.54*coastNoise(q*.61+12.);
     float sand=smoothstep(-36.,-14.,shore);
     float ripples=sin(q.x*8.0+q.y*1.12+coastNoise(q*.7)*4.0);
-    float wrack=smoothstep(.81,.92,patch)*smoothstep(-20.,-6.,shore)*(1.-smoothstep(-6.,-2.,shore));
-    diffuseColor.rgb*=.87+.23*patch+.13*grain+sand*.06*ripples;
+    float wrack=smoothstep(.81,.92,mottling)*smoothstep(-20.,-6.,shore)*(1.-smoothstep(-6.,-2.,shore));
+    diffuseColor.rgb*=.87+.23*mottling+.13*grain+sand*.06*ripples;
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.64,.61,.52),wrack*.68);
   `,
   wood:`
@@ -63,6 +63,13 @@ const finishes={
     float seam=smoothstep(.06,.17,fract(q.y))*smoothstep(.046,.12,fract(q.x+mod(row,2.)*.5));
     float fired=coastHash(vec2(floor(q.x+mod(row,2.)*.5),row));
     diffuseColor.rgb*=.55+seam*(.32+fired*.32)+coastNoise(q*9.)*.08;
+  `,
+  gravel:`
+    vec2 q=coastSurfacePosition.xz;
+    float track=1.-smoothstep(1.3,2.8,abs(q.x));
+    float chips=coastNoise(q*14.);
+    float dirt=coastNoise(q*1.3);
+    diffuseColor.rgb*=.69+chips*.34+dirt*.22-track*.16;
   `,
   asphalt:`
     vec2 q=coastSurfacePosition.xz;

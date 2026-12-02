@@ -353,3 +353,8 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
   .world-menu-buttons{margin-top:7px}
 }
 @media(prefers-reduced-motion:reduce){#npc-dialogue,#world-menu{animation:none}}
+
+
+#graphics-status{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  z-index:8;width:max-content;max-width:calc(100% - 36px);padding:12px 17px;
+  color:#fff3e2;background:#152536;border:1px solid #e8c49d66;border-radius:9px}
