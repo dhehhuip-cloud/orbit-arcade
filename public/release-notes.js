@@ -57,6 +57,7 @@ export function bindReleaseNotes(releasePointer){
   find('updates-open').onclick=()=>{
     releasePointer();
     if(!list.childElementCount){
+      add(currentDate,21,'브라우저에서 바로 플레이','게임 상세의 링크 공유로 원하는 게임을 열 수 있어요. 전체 화면 버튼과 터치 방향키를 추가로 손봤고, 탭으로 돌아오면 서버 연결을 바로 확인해요.');
       add(currentDate,19,'솔라 만 산책과 새 게임','솔라 만에 가게, 집, NPC 이야기, 말티푸와 코인 광산이 생겼어요. 펄스 아레나와 달빛 알 구조대를 새로 열었어요.');
       add(currentDate,19,'허브와 친구 찾기','닉네임이나 친구 코드로 친구를 찾고, 설정에서 이름표 크기와 그래픽을 조절할 수 있어요. PC 설치와 플레이 후기도 허브에 추가됐어요.');
       add(currentDate,18,'멀티플레이 이동 동기화','서버가 중간 이동과 점프 위치도 보내요. 응답이 잠깐 늦으면 상대 움직임을 짧게 이어 표시해요. F2에서 동기화 시간을 볼 수 있어요.');

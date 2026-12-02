@@ -109,7 +109,11 @@ body.playing{overflow:hidden}
 #coast-guide canvas{width:120px;height:auto;border-radius:5px;pointer-events:none}
 #coast-guide select{width:120px;border:1px solid #7899aa;background:#172e41;color:#fff;border-radius:5px;font:inherit;padding:3px}
 #coast-distance{font-size:.79rem;font-variant-numeric:tabular-nums}
-#network-status{width:fit-content;padding:4px 8px;background:#402955;color:#ffebbd;border-radius:6px}
+#network-status{display:flex;align-items:center;gap:8px;width:fit-content;padding:4px 8px;background:#402955;color:#ffebbd;border-radius:6px;font-size:.82rem}
+#retry-connection{pointer-events:auto;padding:.25rem .5rem}
+.detail-actions{display:flex;flex-wrap:wrap;gap:8px}
+#detail-link{display:block;width:100%;margin-top:.65rem}
+#detail-status:empty{display:none}
 @media(max-width:720px){
   .world .controls span{display:none}
   .world .hud{right:140px}
@@ -287,3 +291,5 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
 }
 
 #crosshair.pulse-hit{color:#fff288;text-shadow:0 0 12px #ffb958;scale:1.25}
+
+@media(pointer:coarse) and (hover:none){#shift-lock{display:none}}

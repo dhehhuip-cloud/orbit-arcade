@@ -14,6 +14,7 @@ import {bindReleaseNotes} from './release-notes.js';
 import {raceTime} from './journal.js';
 import {apiFetch,saveAccountSession} from './api.js';
 import {createSocket} from './transport.js';
+import {bindTouchInput} from './touch-input.js';
 const el=id=>document.getElementById(id);
 const viewport=el('viewport');
 const diagnostics=motionDiagnostics(el('motion-diagnostics'),
@@ -22,9 +23,7 @@ const connectionLabel=el('connection');
 const palette=wardrobe.map(item=>item.color);
 const chars=new Map();
 const pressed=new Set();
-const touchPad=el('touch');
-const touchButtons=touchPad.querySelectorAll('[data-key]');
-const touchPointers=new Map();
+const touchInput=bindTouchInput(el('touch'),()=>{jumpQueued=true;});
 let id,mode,profile={},people=[],nearest,panel='room',panelData=[];
 let selected, predicted, lastFrame, jumpQueued=false,drawExpansion,priorArenaView;
 let pending=[], sequence=0, elapsedFrame=0;
@@ -118,6 +117,9 @@ function details(game){
   el('detail-copy').textContent=descriptions[game];
   el('award').hidden=['coast','house','arena','mine'].includes(game);
   el('play').disabled=!socket.connected;
+  el('detail-link').hidden=true;
+  el('detail-status').textContent='';
+  clearControls();
   releasePointer();
   el('details').showModal();
 }
@@ -246,7 +248,10 @@ function syncScreens(){
   const dressing=!wardrobeScreen.hidden;
   world.hidden=dressing||mode==='hub';
   document.body.classList.toggle('playing',!world.hidden);
-  if(world.hidden) releasePointer();
+  if(world.hidden){
+    releasePointer();
+    if(document.fullscreenElement===document.documentElement) document.exitFullscreen().catch(()=>{});
+  }
   environmentAudio.active(!world.hidden&&mode==='coast');
   if(world.hidden) {
     aside.insertBefore(social,el('notice'));
@@ -494,6 +499,8 @@ socket.on('profile',data=>{
 });
 socket.on('link',online=>{
   el('network-status').hidden=online;
+  if(!online&&el('details').open) el('play').disabled=true;
+  if(online&&socket.connected&&el('details').open) el('play').disabled=false;
   if(!online) connectionLabel.textContent='연결 복구 중…';
 });
 socket.on('timing',({elapsed,workerMs,failed})=>diagnostics.network(elapsed,workerMs,failed));
@@ -728,6 +735,28 @@ el('retry').onclick=()=>socket.emit('retry');
 document.querySelectorAll('[data-game]').forEach(button=>button.onclick=()=>details(button.dataset.game));
 for(const control of document.querySelectorAll('[data-feature-game]')) control.onclick=()=>details(control.dataset.featureGame);
 el('close-details').onclick=()=>el('details').close();
+el('detail-share').onclick=async()=>{
+  const url=new URL('.',location.href);
+  url.searchParams.set('game',selected);
+  const status=el('detail-status');
+  if(navigator.share){
+    try{
+      await navigator.share({title:games[selected].title+' · Orbit Arcade',url:url.href});
+      return;
+    }catch(error){if(error.name==='AbortError') return;}
+  }
+  try{
+    await navigator.clipboard.writeText(url.href);
+    status.textContent='게임 링크를 복사했어요.';
+  }catch{
+    const field=el('detail-link');
+    field.hidden=false;
+    field.value=url.href;
+    field.focus();
+    field.select();
+    status.textContent='이 주소를 복사해 친구에게 보낼 수 있어요.';
+  }
+};
 el('home').onclick=()=>{closeWardrobe();if(mode!=='hub') travel('hub');};
 el('play').onclick=()=>{
   if(!socket.connected) return;
@@ -777,45 +806,22 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>pressed.delete(controls[e.code]||e.code));
-function clearTouchControls(){
-  if(touchPointers.has('Space')&&!pressed.has('Space')) jumpQueued=false;
-  touchPointers.clear();
-  for(const button of touchButtons) button.classList.remove('held');
-}
 function clearControls(){
   pressed.clear();
-  clearTouchControls();
+  touchInput.clear();
   jumpQueued=false;
 }
 addEventListener('blur',clearControls);
+addEventListener('online',()=>socket.wake());
+addEventListener('pageshow',()=>socket.wake());
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) clearTouchControls();
+  if(document.hidden) clearControls();
+  else socket.wake();
 });
-matchMedia('(orientation: landscape)').addEventListener?.('change',clearTouchControls);
-for(const type of ['contextmenu','selectstart','dragstart']){
-  touchPad.addEventListener(type,event=>event.preventDefault());
-}
-for(const button of touchButtons){
-  const key=button.dataset.key;
-  button.onpointerdown=event=>{
-    if(event.pointerType!=='touch'&&event.button!==0) return;
-    event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    const active=touchPointers.get(key)??new Set();
-    if(key==='Space'&&!active.size) jumpQueued=true;
-    active.add(event.pointerId);
-    touchPointers.set(key,active);
-    button.classList.add('held');
-  };
-  button.onpointerup=button.onpointercancel=button.onlostpointercapture=event=>{
-    const active=touchPointers.get(key);
-    if(!active?.delete(event.pointerId)||active.size) return;
-    touchPointers.delete(key);
-    button.classList.remove('held');
-  };
-}
+matchMedia('(orientation: landscape)').addEventListener?.('change',clearControls);
+el('retry-connection').onclick=()=>socket.wake();
 function input(){
-  const down=key=>pressed.has(key)||touchPointers.has(key);
+  const down=key=>pressed.has(key)||touchInput.active(key);
   const right=Number(down('ArrowRight'))-Number(down('ArrowLeft'));
   const forward=Number(down('ArrowUp'))-Number(down('ArrowDown'));
   const length=Math.max(1,Math.hypot(right,forward));
@@ -829,6 +835,26 @@ function toggleView(){
   updatePointerControls();
 }
 el('view-toggle').onclick=toggleView;
+const fullscreen=el('fullscreen');
+fullscreen.hidden=!document.fullscreenEnabled||typeof document.documentElement.requestFullscreen!=='function';
+fullscreen.onclick=async()=>{
+  clearControls();
+  releasePointer();
+  try{
+    if(document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{
+    el('experience-notice').textContent='이 브라우저 창에서는 전체 화면을 열 수 없어요.';
+  }
+};
+document.addEventListener('fullscreenchange',()=>{
+  const active=!!document.fullscreenElement;
+  fullscreen.textContent=active?'전체 화면 닫기':'전체 화면';
+  fullscreen.setAttribute('aria-pressed',String(active));
+  clearControls();
+  resize();
+});
+
 function drag(element,callback){
   let pointer,startX,startY;
   element.addEventListener('pointerdown',event=>{
@@ -844,7 +870,8 @@ function drag(element,callback){
     startX=event.clientX;
     startY=event.clientY;
   });
-  element.addEventListener('lostpointercapture',event=>{if(event.pointerId===pointer) pointer=undefined;});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])
+    element.addEventListener(type,event=>{if(event.pointerId===pointer) pointer=undefined;});
 }
 function rotateView(x,y){
   yaw-=x*.005;
@@ -1408,3 +1435,6 @@ apiFetch('/api/account/me').then(response=>response.json()).then(result=>{
   username=result.username??null;
   displayAccount();
 }).catch(()=>{});
+
+const linkedGame=new URLSearchParams(location.search).get('game');
+if(Object.hasOwn(descriptions,linkedGame)) details(linkedGame);

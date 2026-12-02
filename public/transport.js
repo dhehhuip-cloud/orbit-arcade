@@ -9,6 +9,10 @@ export function createSocket({auth}){
     online=value;
     listeners.get('link')?.(value);
   };
+  const schedule=(epoch,delay)=>{
+    clearTimeout(timer);
+    timer=setTimeout(()=>{timer=undefined;poll(epoch);},delay);
+  };
   const socket={
     auth,connected:false,
     on(event,listener){listeners.set(event,listener);},
@@ -22,6 +26,7 @@ export function createSocket({auth}){
     disconnect(){
       generation++;
       clearTimeout(timer);
+      timer=undefined;
       controller?.abort();
       if(socket.connected) listeners.get('disconnect')?.();
       socket.connected=false;
@@ -31,6 +36,9 @@ export function createSocket({auth}){
       cursor=0;
       failures=0;
       reportConnection(false);
+    },
+    wake(){
+      if(timer!==undefined) schedule(generation,0);
     },
     connect(){
       socket.disconnect();
@@ -90,9 +98,9 @@ export function createSocket({auth}){
       delay=socket.connected?110*2**Math.min(failures-1,3):1200;
     } finally {
       clearTimeout(timeout);
-      if(epoch===generation) timer=setTimeout(()=>poll(epoch),Math.max(minimum,delay-(performance.now()-started)));
+      if(epoch===generation) schedule(epoch,Math.max(minimum,delay-(performance.now()-started)));
     }
   }
-  timer=setTimeout(()=>poll(generation),0);
+  schedule(generation,0);
   return socket;
 };

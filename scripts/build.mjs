@@ -7,6 +7,7 @@ const files={
   '/diagnostics.js':['public/diagnostics.js','text/javascript'],
   '/motion.js':['public/motion.js','text/javascript'],
   '/transport.js':['public/transport.js','text/javascript'],
+  '/touch-input.js':['public/touch-input.js','text/javascript'],
   '/experiences.js':['public/experiences.js','text/javascript'],
   '/extras-ui.js':['public/extras-ui.js','text/javascript'],
   '/coast-detail.js':['public/coast-detail.js','text/javascript'],
