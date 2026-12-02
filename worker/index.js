@@ -3,7 +3,7 @@ const safe=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
 const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const secretFormat=/^[a-f0-9]{64}$/;
 const sessionFormat=/^[a-f0-9-]{36}$/;
-const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig,postcards,wind_badges,wind_bests';
+const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig,postcards,wind_badges,wind_bests,fling_progress';
 const profileView=p=>Object.fromEntries(playerFields.split(',').map(key=>[key,p[key]]));
 const idle={x:0,z:0,jump:false};
 const peerGrace=10000;
@@ -75,6 +75,12 @@ async function sync(data,db,request,remote) {
   const fetchProfile=()=>query('SELECT '+playerFields+' FROM profiles WHERE id=?',account).first();
   let room=row?.room||wideRoom;
   const events=[];
+  const flingCommands=[];
+  let flingDeparture,flingFrame,flingRoomMs,flingRosterMs;
+  const queueFlingLeave=()=>{
+    if(p?.mode==='fling') flingDeparture=worldScope(room,p.mode,p.instance);
+  };
+
   const writes=[];
   let p;
   let profile;
@@ -133,6 +139,7 @@ async function sync(data,db,request,remote) {
     equipRace();
   };
   const switchWorld=async(mode,group=null,scopeChange=true)=>{
+    queueFlingLeave();
     const before=worldScope(room,p.mode,p.instance);
     if(!profile) await refresh();
     enter(p,mode,mode==='race'?(group?.revision??now)+3000:Math.max(now,p.started+1));
@@ -184,7 +191,7 @@ async function sync(data,db,request,remote) {
         }
       }
     }
-    if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)||!Number.isInteger(p.postcards)) await refresh();
+    if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)||!Number.isInteger(p.postcards)||!Number.isInteger(p.fling_progress)) await refresh();
     if(Number.isSafeInteger(data.cursor)) p.cursor=Math.max(p.cursor,data.cursor);
     if(p.mode==='house'){
       if(p.instance==='home-'+account) houseOwner=account;
@@ -306,6 +313,19 @@ async function sync(data,db,request,remote) {
         }
         events.push(['party',await partyInfo(query,account,party,now,room)]);
       }
+      if(p.mode==='fling'&&typeof event==='string'&&event.startsWith('fling-')){
+        const action=event.slice(6);
+        if(['block','unblock','report'].includes(action)){
+          const scope=worldScope(room,p.mode,p.instance);
+          await flingSafetyAction(query,scope,account,p,now,[event,value],notice);
+          if(action==='block') flingCommands.push(['drop'],['escape']);
+        }
+        if(action==='safe'){
+          if(p.flingRecover) flingCommands.push(['escape']);
+          else p.flingSafe=p.flingSafe===false;
+        }
+        if(['grab','aim','drop','throw','link','unlink','escape'].includes(action)) flingCommands.push([action,value]);
+      }
       const context={p,account,query,now,events,notice,refresh,win,houseOwner,room,switchWorld,writes};
       await inventoryAction(event,value,context);
       await windAction(event,value,context);
@@ -360,6 +380,60 @@ async function sync(data,db,request,remote) {
   if(p.castAt&&!fishingPier(p)) p.castAt=0;
   const instance=p.instance??'';
   const scope=worldScope(room,p.mode,instance);
+  if(flingDeparture) await updateFlingRoom(query,flingDeparture,p,now,[['leave'],['escape']]);
+  if(p.mode==='fling'){
+    if(flingCommands.length||Math.hypot(p.moveVx??0,p.moveVz??0)>.1) p.flingActiveAt=now;
+    const roomStart=Date.now();
+    const packet=await updateFlingRoom(query,scope,p,now,flingCommands,account);
+    flingRoomMs=Date.now()-roomStart;
+    const previousSupport=p.flingSupport;
+    if(p.ground&&previousSupport&&packet.state.objects[previousSupport[5]]){
+      const [sx,sz,sy,rx,rz,id]=previousSupport;
+      const [x,y,z,qx,,qz]=packet.state.objects[id];
+      const top=y+flingPlacements[id].type.size[1]/2;
+      if(Math.abs(p.x-sx)<rx&&Math.abs(p.z-sz)<rz&&Math.abs(p.y-sy)<.15&&Math.abs(qx)+Math.abs(qz)<.28&&
+        Math.hypot(x-sx,z-sz,top-sy)<1.8){
+        const nextX=p.x+x-sx,nextZ=p.z+z-sz;
+        if(!flingWall(nextX,top+.34,nextZ)) Object.assign(p,{x:nextX,y:top,z:nextZ});
+      }
+    }
+    const support=packet.state.objects.findIndex(([x,y,z,qx,,qz],i)=>{
+      const {type}=flingPlacements[i];
+      return ['pallet','cart','crate','trunk'].includes(type.model)&&Math.abs(qx)+Math.abs(qz)<.27&&
+        Math.abs(x-p.x)<type.size[0]*.44&&Math.abs(z-p.z)<type.size[2]*.44&&Math.abs(y+type.size[1]/2-p.y)<.48;
+    });
+    if(support>=0){
+      const [x,y,z]=packet.state.objects[support];
+      const sizes=flingPlacements[support].type.size;
+      p.flingSupport=[x,z,y+sizes[1]/2,sizes[0]*.44,sizes[2]*.44,support];
+    }else p.flingSupport=null;
+    if(packet.changed?.problem) notice(packet.changed.problem);
+    const doll=packet.state.dolls?.[p.id];
+    if(doll){
+      const [x,y,z]=doll.parts[0];
+      Object.assign(p,{x,y:Math.max(0,y-.59),z,ground:false,vy:doll.parts[0][8],flingRecover:true});
+      clearMotion(p);
+    }else if(p.flingRecover){
+      const [x,y,z]=packet.recovered?.[p.id]??[p.x,p.y,p.z];
+      if(flingWall(x,y+.18,z)) Object.assign(p,{x:0,y:0,z:20,ground:true,vy:0});
+      else Object.assign(p,{x,y,z,ground:false,vy:0});
+      p.flingRecover=false;
+      clearMotion(p);
+    }
+    const goals={...packet.changed,lookout:!doll&&p.ground&&p.y>=1.7&&Math.hypot(p.x-54,p.z-33)<3.2};
+    for(const [index,{key,name,reward}] of flingAwards.entries()){
+      const bit=1<<index;
+      if(!goals[key]||(p.fling_progress&bit)) continue;
+      const credit=await query('UPDATE profiles SET fling_progress=fling_progress|?,coins=coins+? WHERE id=? AND (fling_progress & ?)=0 RETURNING '+playerFields,bit,reward,account,bit).first();
+      if(credit){
+        profile=credit;
+        Object.assign(p,credit);
+        notice(name+' · '+reward+'코인');
+      }else if(!profile) await refresh();
+    }
+    if(profile) events.push(['profile',profileView(p)]);
+    if(packet.revision!==data.flingRevision||packet.materialSound?.length) flingFrame={...flingPacket(packet),scope};
+  }
   if(p.mode==='mine'&&(p.mineScope!==scope||now-(p.mineStockAt??0)>850)){
     writes.push(stockMine(query,scope,now));
     p.mineScope=scope;
@@ -378,6 +452,7 @@ async function sync(data,db,request,remote) {
     writes.push(query('DELETE FROM orbit_egg_drops WHERE expires<?',now));
     writes.push(query('DELETE FROM orbit_party_invites WHERE expires<?',now));
     writes.push(query('DELETE FROM presence WHERE updated<?',now-60000));
+    writes.push(query('DELETE FROM orbit_fling_rooms WHERE updated<?',now-3600000));
     writes.push(query('DELETE FROM messages WHERE sent<?',now-86400000));
     writes.push(query('DELETE FROM orbit_high_fives WHERE started<?',now-60000));
     writes.push(query('DELETE FROM orbit_finishes WHERE run<?',now-86400000));
@@ -386,7 +461,9 @@ async function sync(data,db,request,remote) {
     writes.push(query('DELETE FROM pulse_rounds WHERE started<?',now-3600000));
   }
   writes.push(query('INSERT INTO presence(id,owner,room,state,updated) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room,state=excluded.state,updated=excluded.updated WHERE excluded.updated>=presence.updated',id,account,room,JSON.stringify(p),now));
+  const rosterStart=Date.now();
   const results=await db.batch([...writes,...reads]);
+  if(p.mode==='fling') flingRosterMs=Date.now()-rosterStart;
   const [presence,chats,pairs,adventure]=results.slice(writes.length);
   const seen=new Set();
   const players=presence.results.flatMap(other=>{
@@ -396,7 +473,7 @@ async function sync(data,db,request,remote) {
     return {...publicPlayer(peer,now,other.updated),motionTrail:peer.motionTrail,
       moveVx:peer.moveVx,moveVz:peer.moveVz};
   });
-  players.unshift({...publicPlayer(p,now),serverTime:Date.now(),windRun:p.windRun??null,ownHouse:p.ownHouse,raceSplits:p.raceSplits??[],newRaceBest:!!p.newRaceBest,oreNodes:p.mode==='mine'?adventure?.results:undefined,eggDrops:p.mode==='egg'?adventure?.results:undefined,eggHatch:p.eggHatch,arena:p.arena,pickaxe:p.pickaxe,pickHit:p.pickHit,lastPick:p.lastPick});
+  players.unshift({...publicPlayer(p,now),serverTime:Date.now(),windRun:p.windRun??null,flingSupport:p.flingSupport??null,flingSafe:p.flingSafe!==false,flingRecover:!!p.flingRecover,ownHouse:p.ownHouse,raceSplits:p.raceSplits??[],newRaceBest:!!p.newRaceBest,oreNodes:p.mode==='mine'?adventure?.results:undefined,eggDrops:p.mode==='egg'?adventure?.results:undefined,eggHatch:p.eggHatch,arena:p.arena,pickaxe:p.pickaxe,pickHit:p.pickHit,lastPick:p.lastPick});
   if(pairs?.results.length){
     const roster=new Map(players.filter(player=>player.mode===p.mode).map(player=>[player.id,player]));
     for(const pair of pairs.results){
@@ -409,8 +486,9 @@ async function sync(data,db,request,remote) {
     }
   }
   events.push(['state',players]);
+  if(flingFrame) events.push(['fling-state',flingFrame]);
   for(const {seq,name,text,player_id,sent} of chats.results) events.push(['chat',{seq,name,text,id:player_id,age:now-sent}]);
-  return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now,flingRoomMs,flingRosterMs},{headers:{'Cache-Control':'no-store'}});
 }
 
 async function apiRequest(request,{DB:db,ORBIT_PAGES_ORIGIN:pagesOrigin},url){

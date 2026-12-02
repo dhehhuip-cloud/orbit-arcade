@@ -1,0 +1,1 @@
+ALTER TABLE profiles ADD COLUMN fling_progress INTEGER NOT NULL DEFAULT 0;

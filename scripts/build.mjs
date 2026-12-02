@@ -1,7 +1,13 @@
 import {readFile,writeFile,mkdir,readdir,rm} from 'node:fs/promises';
+import {build} from 'esbuild';
 const files={
   '/':['public/index.html','text/html'],
   '/style.css':['public/style.css','text/css'],
+  '/fling-cover.webp':['public/fling-cover.webp','image/webp',true],
+  '/fling-map.js':['public/fling-map.js','text/javascript'],
+  '/fling-view.js':['public/fling-view.js','text/javascript'],
+  '/fling-controls.js':['public/fling-controls.js','text/javascript'],
+  '/fling-cannon-license.txt':['node_modules/cannon-es/LICENSE','text/plain'],
   '/client.js':['public/client.js','text/javascript'],
   '/api.js':['public/api.js','text/javascript'],
   '/diagnostics.js':['public/diagnostics.js','text/javascript'],
@@ -32,7 +38,9 @@ const files={
   '/three.core.js':['node_modules/three/build/three.core.js','text/javascript']
 };
 const assets={};
-for(const [url,[file,type]] of Object.entries(files)) assets[url]=[type+'; charset=utf-8',await readFile(file,'utf8')];
+for(const [url,[file,type,binary=false]] of Object.entries(files)){
+  assets[url]=[binary?type:type+'; charset=utf-8',await readFile(file,binary?'base64':'utf8'),binary];
+}
 const audioDir='public/audio/npc/';
 const dialogue=JSON.parse(await readFile(audioDir+'dialogue.json','utf8'));
 const clips={};
@@ -66,7 +74,12 @@ if(process.argv.includes('--pages')){
   process.exit(0);
 }
 await mkdir('dist/server',{recursive:true});
-const world=assets['/world.js'][1].replace(/^export (?=(?:const|function)\b)/gm,'');
+const world=assets['/world.js'][1].replace(/^import[^\n]+\n/,'').replace(/^export (?=(?:const|function)\b)/gm,'');
+const physics=await build({
+  stdin:{contents:"export * from './worker/fling-room.js'; export * from './public/fling-map.js';",resolveDir:process.cwd()},
+  bundle:true,format:'iife',globalName:'FlingServer',platform:'neutral',mainFields:['module','main'],write:false,minify:true
+});
+const fling=physics.outputFiles[0].text+'\nconst {flingBounds,flingSpawn,flingFloor,flingWall,updateFlingRoom,flingSafetyAction,flingPacket,flingPlacements,flingAwards}=FlingServer;\n';
 const account=await readFile('worker/account.js','utf8');
 const experiences=await readFile('worker/experiences.js','utf8');
 const social=await readFile('worker/coast-social.js','utf8');
@@ -75,4 +88,4 @@ const friends=await readFile('worker/friends.js','utf8');
 const adventures=await readFile('worker/adventures.js','utf8');
 const inventory=await readFile('worker/inventory.js','utf8');
 const worker=await readFile('worker/index.js','utf8');
-await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+world+'\n'+account+'\n'+experiences+'\n'+social+'\n'+expansion+'\n'+friends+'\n'+adventures+'\n'+inventory+'\n'+worker);
+await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+fling+world+'\n'+account+'\n'+experiences+'\n'+social+'\n'+expansion+'\n'+friends+'\n'+adventures+'\n'+inventory+'\n'+worker);

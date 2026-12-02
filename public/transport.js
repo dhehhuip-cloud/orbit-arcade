@@ -20,6 +20,13 @@ export function createSocket({auth,autoConnect=true}){
       if(!socket.connected||queue.length+(inFlight?.events.length??0)>=32) return false;
       if((event==='party-info'||event==='rank'||event==='friends')&&
           (inFlight?.events.some(([kind])=>kind===event)||queue.some(([kind])=>kind===event))) return true;
+      if(event==='fling-aim'){
+        const latest=queue.at(-1);
+        if(latest?.[0]==='fling-aim'){
+          latest[1]=value;
+          return true;
+        }
+      }
       queue.push([event,value]);
       if(!failures) socket.wake();
       return true;
@@ -52,9 +59,10 @@ export function createSocket({auth,autoConnect=true}){
     const requestController=new AbortController();
     controller=requestController;
     const timeout=setTimeout(()=>requestController.abort(),2400);
-    let delay=100,minimum=25;
+    let delay=100,minimum=25,interactive=false;
     try{
-      const {interactive,...movement}=socket.movement?.()??{samples:[]};
+      const {interactive:playing,...movement}=socket.movement?.()??{samples:[]};
+      interactive=playing;
       if(socket.connected&&!inFlight&&queue.length) inFlight={serial:++serial,events:queue.splice(0,8)};
       if(socket.connected) delay=interactive?60:document.hidden?600:130;
       if(interactive) minimum=12;
@@ -81,12 +89,12 @@ export function createSocket({auth,autoConnect=true}){
         return;
       }
       if(!response.ok) throw Error('서버 응답 '+response.status);
-      const {events,workerMs,actionAck}=await response.json();
+      const {events,workerMs,flingRoomMs,flingRosterMs,actionAck}=await response.json();
       if(epoch!==generation) return;
       if(inFlight&&actionAck===inFlight.serial) inFlight=null;
       failures=0;
       reportConnection(true);
-      listeners.get('timing')?.({elapsed:performance.now()-started,workerMs});
+      listeners.get('timing')?.({elapsed:performance.now()-started,workerMs,flingRoomMs,flingRosterMs});
       for(const [event,data] of events){
         if(event==='welcome') {id=data.id;socket.connected=true;}
         if(event==='scope') cursor=data.cursor;
@@ -104,7 +112,10 @@ export function createSocket({auth,autoConnect=true}){
       delay=socket.connected?110*2**Math.min(failures-1,3):1200;
     } finally {
       clearTimeout(timeout);
-      if(epoch===generation) schedule(epoch,Math.max(minimum,delay-(performance.now()-started)));
+      if(epoch===generation){
+        const requestedFlingAction=interactive&&!failures&&!inFlight&&queue.some(([kind])=>kind.startsWith('fling-'));
+        schedule(epoch,requestedFlingAction?0:Math.max(minimum,delay-(performance.now()-started)));
+      }
     }
   }
   if(autoConnect) schedule(generation,0);

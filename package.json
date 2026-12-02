@@ -9,12 +9,17 @@
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev --ip 127.0.0.1 --port 8787",
     "build": "node scripts/build.mjs",
-    "build:pages": "node scripts/build.mjs --pages"
+    "build:pages": "node scripts/build.mjs --pages",
+    "test:fling": "node --test tests/fling-physics.test.mjs",
+    "test:fling:browser": "npm run build && node tests/fling-browser.mjs"
   },
   "dependencies": {
+    "cannon-es": "0.20.0",
     "three": "0.180.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.58.2",
     "wrangler": "4.170.0"
   }
 }
