@@ -113,7 +113,7 @@ async function experienceAction(event,value,ctx){
       const exit=secrets[p.secretArea-1];
       Object.assign(p,{secretArea:0,x:exit.x,y:coastHeight(exit.x,exit.z),z:exit.z});
     }else{
-      const index=secrets.findIndex(site=>near(p,site.x,site.z,4));
+      const index=secrets.findIndex(site=>!site.lighthouse&&near(p,site.x,site.z,4));
       if(index<0) return;
       const site=secrets[index];
       const [x,y,z]=site.exit;

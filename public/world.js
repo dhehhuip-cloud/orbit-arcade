@@ -34,11 +34,14 @@ export const harborWalkX=z=>{
   const shore=coastShore(z);
   return shore-Math.min(28,Math.max(13,shore-110));
 };
+export const lighthouse={x:110,z:-292,baseRadius:5.05,deckY:36.8,deckRadius:6.40,lanternRadius:2.29,roofY:42.4};
+export const lighthouseSteps=[lighthouse.x-lighthouse.baseRadius-1.5,lighthouse.z];
+export const lighthouseDeck=[lighthouse.x+3.82,lighthouse.z,lighthouse.deckY];
 export const coastStops=[
   [95,112,'선착장 광장'], [214,112,'솔라 피어'], [60,-46,'마리나 지구'],
   [-111,48,'팜 애비뉴'],[-165,-114,'시내 전망대'],
-  [-287,-237,'노을 공원'],[100,-292,'등대 곶'],[126,272,'서프 비치'], [cafe.x,cafe.z,'해변 카페'],[harborWalkX(2),2,'해안 산책로'],
-  [89,-248,'등대 바람길'],[-248,-204,'황혼 전망대']
+  [-287,-237,'노을 공원'],[...lighthouseSteps,'등대 곶'],[126,272,'서프 비치'], [cafe.x,cafe.z,'해변 카페'],[harborWalkX(2),2,'해안 산책로'],
+  [harborWalkX(-248),-248,'등대 바람길'],[-248,-204,'황혼 전망대']
 ];
 export function coastHeight(x,z) {
   const hill=Math.max(0,Math.min(1,(-x-150)/210));
@@ -53,10 +56,8 @@ for(let column=0;column<9;column++) {
     coastBuildings.push([x,z,13+(row*7+column*3)%8,7+(column*13+row*17)%14+downtown*45,14+(row*3+column*7)%7]);
   }
 }
-export const lighthouseSteps=[105.5,-292];
-export const lighthouseDeck=[110,-289.72,21.32];
-export const atLighthouseDeck=p=>p.mode==='coast'&&p.y>=lighthouseDeck[2]-.06&&
-  near(p,110,-292,3.32);
+export const atLighthouseDeck=p=>p.mode==='coast'&&p.y>=lighthouse.deckY-.09&&
+  near(p,lighthouse.x,lighthouse.z,lighthouse.deckRadius+.15);
 export const lighthouseAction=p=>onCoastFoot(p)&&!p.sitting&&(atLighthouseDeck(p)||near(p,...lighthouseSteps,2.2));
 export const coastPier=(x,z)=>x>=124&&x<=230&&Math.abs(z-112)<=6.8;
 const buildingsByPlot=new Map(coastBuildings.map(building=>{
@@ -72,10 +73,12 @@ export const cafeWalls=[
 export const cafeMenu=[
   {name:'솔라 레모네이드',price:12}, {name:'바다 소금 라테',price:18}, {name:'노을 아이스티',price:15}
 ];
+const promenadeBench=z=>[harborWalkX(z)-4.95,z,Math.PI/2,'해안 산책로'];
 export const coastBenches=[
   [cafe.x+10,cafe.z-3,Math.PI/2,'카페 테라스'],[cafe.x+10,cafe.z+3,Math.PI/2,'카페 테라스'],
-  [130,120,Math.PI/2,'선착장 산책로'],[142,146,Math.PI/2,'해안 산책로'],
-  [98,-285,Math.PI/2,'등대 전망'],[-280,-229,.8,'노을 공원 전망'],[129,271,Math.PI/2,'서프 비치']
+  [174,115.9,Math.PI/2,'솔라 피어 쉼터'],
+  promenadeBench(17),promenadeBench(-243),
+  [-280,-229,.8,'노을 공원 전망'],[coastShore(271)-19,271,Math.PI/2,'서프 비치']
 ];
 export const coastSeats=coastBenches.flatMap(([x,z,heading,label],bench)=>
   [-.58,.58].map((offset,side)=>{
@@ -97,7 +100,17 @@ export function coastSolid(x,y,z,radius=.34){
   }
   const stand=townShops[2];
   if(Math.abs(x-stand.x)<4.15+radius&&Math.abs(z-stand.z)<3.24+radius&&Math.abs(y-3.37)<.10+radius) return true;
-  if(y<21&&Math.hypot(x-110,z+292)<Math.max(1.72,3.38-y*.071)+radius) return true;
+  const towerDistance=Math.hypot(x-lighthouse.x,z-lighthouse.z);
+  if(y<lighthouse.deckY&&towerDistance<Math.max(2.32,lighthouse.baseRadius-y*.070)+radius) return true;
+  if(y>=lighthouse.deckY&&y<lighthouse.roofY&&towerDistance<lighthouse.lanternRadius+radius) return true;
+  if(y>=lighthouse.deckY-.1&&y<lighthouse.deckY+1.21&&
+      Math.abs(towerDistance-lighthouse.deckRadius)<.13+radius) return true;
+  if(coastBenches.some(([bx,bz,heading])=>{
+    const dx=x-bx,dz=z-bz;
+    if(Math.abs(dx)>2||Math.abs(dz)>2||y>=coastHeight(bx,bz)+1) return false;
+    const c=Math.cos(heading),n=Math.sin(heading);
+    return Math.abs(dx*c-dz*n)<1.20+radius&&Math.abs(dx*n+dz*c)<.31+radius;
+  })) return true;
   if(Math.abs(x-82)<4+radius&&Math.abs(z-103)<4+radius&&y<6) return true;
   if(Math.abs(x-cafe.x)<7&&Math.abs(z-cafe.z)<6&&
       cafeWalls.some(([dx,dz,w,d,h])=>y<h&&Math.abs(x-cafe.x-dx)<w/2+radius&&Math.abs(z-cafe.z-dz)<d/2+radius)) return true;
@@ -193,7 +206,10 @@ function stepMovement(p,dt,now) {
     return null;
   }
   if(atLighthouseDeck(p)){
-    const deck=(x,z)=>Math.hypot(x-110,z+292)<3.13&&Math.hypot(x-110,z+292)>2;
+    const deck=(x,z)=>{
+      const distance=Math.hypot(x-lighthouse.x,z-lighthouse.z);
+      return distance>lighthouse.lanternRadius+.34&&distance<lighthouse.deckRadius-.36;
+    };
     if(deck(nextX,p.z)) p.x=nextX;
     if(deck(p.x,nextZ)) p.z=nextZ;
     stepOnGround(p,dt,lighthouseDeck[2]);
@@ -287,7 +303,7 @@ export const metroLines=['청록선','자주선','황금선'];
 export const metroTerminals=['별빛항','노을공원','오로라광장'];
 export const metroCorrect=started=>Math.floor(started/1000)%3;
 export const secrets=[
-  {name:'등대 전망대',x:102,z:-292,exit:[110,24.6,-292]},
+  {name:'등대 전망대',x:lighthouseSteps[0],z:lighthouseSteps[1],exit:[lighthouseDeck[0],lighthouseDeck[2],lighthouseDeck[1]],lighthouse:true},
   {name:'물빛 동굴',x:127,z:317,exit:[139,0,327]},
   {name:'옥상 정원',x:-131,z:-57,exit:[-118,coastBuildings.find(([x,z])=>x===-118&&z===-56)[3]+.1,-56]}
 ];
@@ -366,7 +382,7 @@ export const houseExit=[0,9];
 export const mineExit=[0,33];
 export const teleportCost=750;
 export const petCost=160;
-export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[98,-288],[129,266],[cafe.x,cafe.z+6],[harborWalkX(2),2],[90,-246],[-248,-204]];
+export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[lighthouseSteps[0],lighthouseSteps[1]+2.8],[129,266],[cafe.x,cafe.z+6],[harborWalkX(2),2],[90,-246],[-248,-204]];
 export const mineOres=[
   [-6,25],[6,22],[-11,13],[12,10],[-17,5],[18,-2],[-9,-7],[9,-13],
   [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35]

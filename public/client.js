@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,scenicRoute,pulseTools,arenaWalls} from './world.js';
+import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls} from './world.js';
 import {buildCoast} from './coast.js';
 import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from './experiences.js';
 import {createMotionClock,createRemoteMotion,positionPassenger} from './motion.js';
@@ -508,6 +508,16 @@ function makeAvatar(p,stage=scene,showName=true) {
   return {root,shell,body,tag,...limbs,name:p.name,color:p.color,ride:0,
     remoteMotion:null,pose:{},stride:0,strideStrength:0,drawnRun:p.started};
 }
+function exitToHub(){
+  if(world.hidden) return;
+  if(!travel('hub')) return;
+  for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  toggleChat(false);
+  closeConversation();
+  setPhoto(false);
+  clearControls();
+  releasePointer();
+}
 function travel(next) {
   if(socket.emit('travel',next)){lastFriend=null;lastTravel=next;return true;}
   el('experience-notice').textContent='연결이 복구되면 다시 입장해 주세요.';
@@ -552,6 +562,10 @@ socket.on('state',list=>{
   const changed=mine.mode!==mode||mine.instance!==instance;
   instance=mine.instance??'';
   if(changed) build(mine.mode);
+  if(atLighthouseDeck(mine)&&!atLighthouseDeck(predicted??{})){
+    yaw=-Math.PI/2;
+    pitch=-.12;
+  }
   if(heldItem!==mine.heldItem){heldItem=mine.heldItem;drawBag();}
   if(!predicted||predicted.started!==mine.started) {
     predicted={...mine};
@@ -769,7 +783,7 @@ el('chat').onsubmit=event=>{
   toggleChat(false);
 };
 el('portal').onclick=()=>{if(nearest) details(nearest.id);};
-el('hub').onclick=()=>travel('hub');
+el('hub').onclick=exitToHub;
 el('retry').onclick=()=>socket.emit('retry');
 document.querySelectorAll('[data-game]').forEach(button=>button.onclick=()=>details(button.dataset.game));
 for(const control of document.querySelectorAll('[data-feature-game]')) control.onclick=()=>details(control.dataset.featureGame);
@@ -816,21 +830,19 @@ recent(localStorage.getItem('orbit-recent'));
 renderShop();
 const controls={KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRight'};
 addEventListener('keydown',e=>{
+  if(e.code==='Escape'&&!world.hidden){
+    e.preventDefault();
+    if(!e.repeat&&!e.isComposing) exitToHub();
+    return;
+  }
   if(document.querySelector('dialog[open]')||world.hidden) return;
   if(e.code==='F2'){
     e.preventDefault();
     if(!e.repeat) diagnostics.toggle();
     return;
   }
-  if(photo&&e.code==='Escape'){setPhoto(false);return;}
-  if(fallbackLook&&e.code==='Escape'){releasePointer();return;}
-  if(e.target===chatInput&&e.code==='Escape'){toggleChat(false);return;}
   if(e.target.matches('input,textarea,select')) return;
-  if(conversation){
-    if(e.code==='Escape'){e.preventDefault();closeConversation();}
-    return;
-  }
-  if(!photo&&e.code==='Escape'){showWorldMenu();return;}
+  if(conversation) return;
   if(!e.repeat&&!photo&&mode==='coast'){
     if(/^Digit[0-9]$/.test(e.code)){e.preventDefault();equipSlot((Number(e.code.at(-1))+9)%10);return;}
     if(e.code==='KeyF'&&!predicted?.castAt&&inventoryItems[heldItem]?.use){useHeldItem();return;}
@@ -1090,7 +1102,7 @@ function showWorldMenu(){
 el('world-menu-open').onclick=showWorldMenu;
 el('world-menu-resume').onclick=()=>menu.close();
 el('world-menu-reset').onclick=()=>{socket.emit('retry');menu.close();};
-el('world-menu-leave').onclick=()=>{menu.close();travel('hub');};
+el('world-menu-leave').onclick=exitToHub;
 el('world-menu-settings').onclick=()=>{menu.close();expansion.open('settings');};
 menu.addEventListener('click',event=>{
   if(event.target.closest('#experience-actions button')) menu.close();
@@ -1441,7 +1453,7 @@ if(renderer) {
       }
       const snap=firstPerson||previousPrediction!==predicted||previousView!==firstPerson;
       if(photo) camera.position.copy(photoCameraPosition);
-      else if(snap) camera.position.copy(target);
+      else if(snap||mode==='coast'&&atLighthouseDeck(mine)) camera.position.copy(target);
       else camera.position.lerp(target,1-Math.exp(-dt*22));
       if(mode==='mine'&&!photo){
         camera.position.x=T.MathUtils.clamp(camera.position.x,-24,24);

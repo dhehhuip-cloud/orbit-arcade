@@ -170,6 +170,20 @@ async function sync(data,db,request,remote) {
     p.cursor=latest.seq;
   } else {
     p=JSON.parse(row.state);
+    if(p.mode==='coast'){
+      if(p.secretArea===1||p.y>18&&p.y<30&&near(p,lighthouse.x,lighthouse.z,6)){
+        p.secretArea=0;
+        relocate(p,lighthouseDeck[0],lighthouseDeck[2],lighthouseDeck[1],now);
+      }
+      if(p.seat!=null){
+        const seat=coastSeats[p.seat];
+        if(!seat||!near(p,seat.x,seat.z,.6)){
+          p.seat=null;
+          p.sitting=false;
+          p.seatAt=now;
+        }
+      }
+    }
     if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)) await refresh();
     if(Number.isSafeInteger(data.cursor)) p.cursor=Math.max(p.cursor,data.cursor);
     if(p.mode==='house'){

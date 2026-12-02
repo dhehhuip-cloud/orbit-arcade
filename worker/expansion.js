@@ -44,7 +44,16 @@ async function townAction(event,value,ctx){
   }
   if(event==='lighthouse'&&lighthouseAction(p)){
     if(atLighthouseDeck(p)) relocate(p,lighthouseSteps[0],0,lighthouseSteps[1],now);
-    else relocate(p,lighthouseDeck[0],lighthouseDeck[2],lighthouseDeck[1],now);
+    else{
+      relocate(p,lighthouseDeck[0],lighthouseDeck[2],lighthouseDeck[1],now);
+      p.heading=Math.PI/2;
+      if(!(p.discoveries&1)){
+        const progress=await query('UPDATE profiles SET discoveries=discoveries|1 WHERE id=? RETURNING discoveries',account).first();
+        p.discoveries=progress.discoveries;
+        await refresh();
+        notice('등대 전망대 발견!');
+      }
+    }
     return;
   }
   if(event==='town-door'){

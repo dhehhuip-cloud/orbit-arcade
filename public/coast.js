@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {cafe,townShops,harborWalk,harborWalkX,coastHeight,coastShore,coastStops} from './world.js';
+import {cafe,townShops,lighthouse,lighthouseSteps,coastBenches,harborWalk,harborWalkX,coastHeight,coastShore,coastStops} from './world.js';
 import {buildBeach,buildBeachLife,buildDistricts,scallopGeometry} from './coast-detail.js';
 
 import {coastMaterial} from './coast-materials.js';
@@ -154,33 +154,14 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     box(x,.72,z,.12,2.5,.12,0xe3ded0);
     prop('cone',x,1.37,z+.52,1.9,2.55,.12,0xf7ecda);
   }
-  const lighthouse=[100,-292];
-  for(let i=0;i<9;i++){
-    prop('cylinder',lighthouse[0]+10,1.15+i*2.3,lighthouse[1],7-i*.43,2.31,7-i*.43,
-      i%3===1?0xb15d52:0xebdfc7);
-  }
-  prop('cylinder',110,21,-292,7,.64,7,0x354f59);
-  const guard=new T.TorusGeometry(3.25,.045,6,44);
-  const railing=new T.MeshStandardMaterial({color:0x303c43,roughness:.4,metalness:.25});
-  for(const level of [21.53,22.13]){
-    const rail=new T.Mesh(guard,railing);
-    rail.rotation.x=-Math.PI/2;
-    rail.position.set(110,level,-292);
-    group.add(rail);
-  }
-  for(let i=0;i<28;i++){
-    const angle=i*Math.PI/14;
-    box(110+Math.cos(angle)*3.25,21.72,-292+Math.sin(angle)*3.25,.052,.85,.052,0x3a4748);
-  }
-  box(106.55,1.08,-292,.08,2.16,1.48,0x55676a);
-  sign(group,'등대 전망대',105.6,2.65,-292,'#ffecbc',.55);
-  prop('cylinder',110,22.25,-292,3.7,2.3,3.7,0xefc782,0,0,0,true);
-  prop('cone',110,24,-292,5.2,2.65,5.2,0x344852);
-  for(const [x,z,label] of coastStops){
-    if(label==='해변 카페') continue;
-    const y=coastHeight(x,z);
-    box(x,y+.44,z,.17,.9,.17,0x425864);
-    sign(group,label,x,y+2.12,z,'#fff1d6');
+  const updateBeacon=buildLighthouse(group,sign);
+  for(const [index,[x,z,label]] of coastStops.entries()){
+    if(index===6||index===8) continue;
+    const signX=index===0?106:index===9||index===10?x+3.65:x;
+    const signZ=index===0?119:index===1?116.8:z;
+    const y=coastHeight(signX,signZ);
+    box(signX,y+.44,signZ,.13,.90,.13,0x425864);
+    sign(group,label,signX,y+1.65,signZ,'#fff1d6',.60);
   }
   const surface=new T.MeshStandardMaterial({roughness:.86});
   const surfaces={planks:coastMaterial('wood',{roughness:.85}),
@@ -221,6 +202,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     const dusk=1-T.MathUtils.smoothstep(day,.31,.83);
     lightWalk(dusk,player);
     brightenPier(dusk);
+    updateBeacon(seconds,dusk);
     lamp.color.setScalar(.48+dusk*.69);
     const natural=day<.20?(epoch%42000)/1000:99;
     const age=Math.min(natural,lastLaunch?Math.max(0,(epoch-lastLaunch)/1000):99);
@@ -286,8 +268,11 @@ function buildHarborWalk(group,prop,heads){
     const end=harborWalkX(Math.max(harborWalk.north,z))-width/2+.7;
     if(end>x) sidewalk((x+end)/2,z,end-x+1.2,2.8);
   }
+  for(const [x,z,,label] of coastBenches){
+    if(label==='해안 산책로') sidewalk(x+.77,z,3.85,3.54);
+  }
   const endX=harborWalkX(harborWalk.north),endZ=harborWalk.north;
-  const towerX=105.5,towerZ=-289.9;
+  const [towerX,footZ]=lighthouseSteps,towerZ=footZ+1.35;
   prop('flagstone',(endX+towerX)/2,.06,(endZ+towerZ)/2,3,.12,
     Math.hypot(towerX-endX,towerZ-endZ)+1,0xb9ae99,Math.atan2(towerX-endX,towerZ-endZ));
   for(let i=0;i<25;i++){
@@ -420,12 +405,7 @@ function harborDetail(group){
   sail.position.set(.09,3.25,-1.55);
   sailboat.add(sail);
   group.add(sailboat);
-  const glint=new T.Mesh(new T.SphereGeometry(.19,10,7),new T.MeshBasicMaterial({color:0xffc879}));
-  glint.position.set(110,22.55,-292);
-  group.add(glint);
   return (seconds,day,player)=>{
-    glint.visible=day<.45;
-    glint.material.color.setHex(Math.sin(seconds*.8)>.9?0xffe5a2:0xe6a860);
     if(!player) return;
     for(const [batch,x,z] of clusters) batch.visible=(player.x-x)**2+(player.z-z)**2<182**2;
     sailboat.visible=player.x>50&&player.z>-44&&player.z<330;
@@ -440,6 +420,95 @@ function harborDetail(group){
   };
 }
 
+
+function buildLighthouse(stage,sign){
+  const {x,z,baseRadius,deckY,deckRadius,lanternRadius,roofY}=lighthouse;
+  const root=new T.Group();
+  root.name='Solar Cape lighthouse';
+  root.position.set(x,0,z);
+  stage.add(root);
+  const iron=new T.MeshStandardMaterial({color:0x3b5054,roughness:.55,metalness:.22});
+  const white=coastMaterial('plaster',{color:0xe9dcca,roughness:.92});
+  const red=coastMaterial('plaster',{color:0xb24e44,roughness:.88});
+  const footing=coastMaterial('stone',{color:0x8f8477,roughness:.92});
+  const insert=(geo,mat,px,y,pz)=>{
+    const mesh=new T.Mesh(geo,mat);
+    mesh.position.set(px,y,pz);
+    root.add(mesh);
+    return mesh;
+  };
+  const cylinder=(top,bottom,length,y,mat,sides=40)=>insert(new T.CylinderGeometry(top,bottom,length,sides),mat,0,y,0);
+  cylinder(baseRadius+.14,baseRadius+.29,.48,.21,footing);
+  const towerHeight=deckY-1.10;
+  const radius=y=>Math.max(2.40,baseRadius-y*.070);
+  const bands=8;
+  for(let i=0;i<bands;i++){
+    const low=i*towerHeight/bands,high=(i+1)*towerHeight/bands;
+    cylinder(radius(high),radius(low),high-low,(high+low)/2,i%3===1?red:white);
+  }
+  cylinder(deckRadius-.48,radius(towerHeight),1.10,deckY-.70,footing);
+  cylinder(deckRadius+.06,deckRadius+.06,.37,deckY-.185,iron).name='Lighthouse lookout deck';
+  for(const level of [deckY+.28,deckY+.66,deckY+1.08]){
+    const rail=insert(new T.TorusGeometry(deckRadius,.044,7,72),iron,0,level,0);
+    rail.rotation.x=-Math.PI/2;
+  }
+  const post=new T.CylinderGeometry(.044,.065,1.09,8);
+  for(let i=0;i<36;i++){
+    const theta=i*Math.PI/18;
+    insert(post,iron,deckRadius*Math.cos(theta),deckY+.54,deckRadius*Math.sin(theta));
+  }
+  const door=new T.MeshStandardMaterial({color:0x4e6463,roughness:.77});
+  const frame=insert(new T.BoxGeometry(.14,2.72,1.68),footing,-baseRadius+.15,1.39,0);
+  frame.rotation.z=-.029;
+  insert(new T.BoxGeometry(.15,2.33,1.33),door,-baseRadius+.04,1.30,0);
+  sign(root,'등대 전망대 [E]',-baseRadius-1.13,2.9,-1.80,'#ffedc8',.67);
+  for(const y of [8.5,15.65,22.8,29.95]){
+    const window=insert(new T.BoxGeometry(.13,1.42,.53),iron,-radius(y)-.017,y,-.05);
+    window.rotation.z=-.07;
+  }
+  const glass=new T.MeshPhysicalMaterial({color:0x99b9af,transparent:true,opacity:.23,
+    depthWrite:false,roughness:.15,side:T.DoubleSide});
+  cylinder(lanternRadius,lanternRadius,.39,deckY+.18,iron);
+  insert(new T.CylinderGeometry(lanternRadius-.07,lanternRadius-.07,3.45,32,1,true),glass,0,deckY+2.06,0);
+  const mullion=new T.CylinderGeometry(.048,.049,3.60,8);
+  for(let i=0;i<12;i++){
+    const theta=i*Math.PI/6;
+    insert(mullion,iron,(lanternRadius-.035)*Math.cos(theta),deckY+2.03,(lanternRadius-.035)*Math.sin(theta));
+  }
+  cylinder(lanternRadius+.43,lanternRadius+.43,.18,deckY+3.90,iron);
+  cylinder(.36,lanternRadius+.43,1.19,deckY+4.58,iron);
+  cylinder(.043,.053,.72,roofY-.22,iron,9);
+  const optic=new T.MeshStandardMaterial({color:0xffe2a0,emissive:0xffb65e,emissiveIntensity:.14,roughness:.28});
+  cylinder(.63,.63,.96,deckY+2.26,optic,20);
+  const beam=new T.Group();
+  beam.position.y=deckY+2.27;
+  root.add(beam);
+  const glow={value:0};
+  const shaft=new T.ShaderMaterial({
+    uniforms:{glow},transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
+    vertexShader:`varying vec2 rayUV;void main(){rayUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform float glow;varying vec2 rayUV;void main(){
+      float fade=pow(max(0.,1.-abs(rayUV.x-.5)*2.),1.8)*(1.-smoothstep(.22,1.,rayUV.y));
+      gl_FragColor=vec4(1.,.73,.38,fade*glow*.17);
+      #include <colorspace_fragment>
+    }`
+  });
+  const shape=new T.BufferGeometry();
+  shape.setAttribute('position',new T.Float32BufferAttribute([-.31,0,2.1,.31,0,2.1,-8.4,0,97,8.4,0,97],3));
+  shape.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,0,1,1,1],2));
+  shape.setIndex([0,1,2,1,3,2]);
+  for(const theta of [0,Math.PI/2]){
+    const ray=new T.Mesh(shape,shaft);
+    if(theta) ray.rotation.z=theta;
+    beam.add(ray);
+  }
+  return (seconds,dusk)=>{
+    optic.emissiveIntensity=.16+3.0*dusk;
+    beam.visible=dusk>.06;
+    beam.rotation.y=seconds*.49;
+    glow.value=dusk;
+  };
+}
 
 function pierFittings(group,lampHeads){
   const iron=new T.MeshStandardMaterial({color:0x414a48,roughness:.65,metalness:.28});

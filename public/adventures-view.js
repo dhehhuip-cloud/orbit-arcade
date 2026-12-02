@@ -1,7 +1,7 @@
 import {coastMaterial} from './coast-materials.js';
 import {npcClips} from './npc-clips.js';
 import * as T from './three.js';
-import {coastHeight,coastCrab,coastStops,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
+import {coastHeight,coastCrab,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
 const add=(parent,obj,x,y,z)=>{obj.position.set(x,y,z);parent.add(obj);return obj;};
 const group=(parent,x=0,y=0,z=0)=>add(parent,new T.Group(),x,y,z);
 const solid=(geometry,color,glow=0)=>new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.66,emissive:glow,emissiveIntensity:.45}));
@@ -62,24 +62,6 @@ function makeCrab(stage,box,sign){
 }
 export function coastSights(stage,box,sign){
   const regions=[];
-  for(const [index,palette] of [[10,[0xb4b6e1,0xe4a6aa,0x85c3c4]],[11,[0xffbf91,0xbc9fc3,0xe0959b]]]){
-    const [x,z,title]=coastStops[index],y=coastHeight(x,z),root=group(stage);
-    const rail=[],flowers=[];
-    box(root,x,y+.10,z,13,.20,8,0xaa9079);
-    for(let i=0;i<7;i++){
-      rail.push([x-6+2*i,y+.44,z+4.45,.14,.88,.14,0xbeb1a5]);
-      if(i<6) rail.push([x-5+2*i,y+.75,z+4.45,2.08,.11,.14,0xc48f69]);
-      for(let j=0;j<4;j++) flowers.push([x-6+2*i+Math.cos(j*1.7)*.35,
-        coastHeight(x-6+2*i,z-4.2)+.37,z-4.2+Math.sin(i+j)*.44,.27,.25,.29,palette[j%3]]);
-    }
-    for(const side of [-1,1]){
-      rail.push([x+side*4.9,y+.46,z,2.4,.22,.72,0xa56950],[x+side*4.9,y+.24,z,.16,.49,.64,0x4c5964]);
-      rail.push([x+side*5.2,y+1.45,z-3.9,.13,2.9,.13,0x40545a],[x+side*5.2,y+2.8,z-3.9,.61,.35,.61,0xffdea4,Math.PI/4]);
-    }
-    batch(root,new T.BoxGeometry(),rail);batch(root,new T.IcosahedronGeometry(1,0),flowers);
-    sign(root,title,x,y+2.25,z-3.2,'#fff0cc',.68);
-    regions.push([root,x,z]);
-  }
   for(const [x,z,tint] of [[124,148,0xffc8a1],[129,172,0xa9d4bc],[128,258,0xeaa6b9]]){
     const root=group(stage),staves=[];
     for(let i=0;i<8;i++) staves.push([x,.105,z+i*.43,6.7,.21,.37,0xab845f]);

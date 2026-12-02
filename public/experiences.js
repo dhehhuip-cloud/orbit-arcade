@@ -116,7 +116,8 @@ export function decorateCoast(group,sign,race){
     group.add(gate);
     return bar;
   });
-  for(const [i,{x,z,exit}] of secrets.entries()){
+  for(const [i,{x,z,exit,lighthouse}] of secrets.entries()){
+    if(lighthouse) continue;
     const y=coastHeight(x,z);
     block(group,x,y+.35,z,.48,.7,.48,0x546a6b);
     block(group,x,y+.73,z,.24,.09,.24,0x85e1d2,true);

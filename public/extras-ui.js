@@ -257,7 +257,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     else if(seatChoice!=null) send('bench',seatChoice);
   }
   function interact(){
-    if(player?.mode==='coast'&&(player.secretArea||secrets.some(s=>near(player,s.x,s.z,4)))) send('discover');
+    if(player?.mode==='coast'&&(player.secretArea||secrets.some(s=>!s.lighthouse&&near(player,s.x,s.z,4)))) send('discover');
     else if(player?.mode==='metro') send('metro-use');
     else if(player?.mode==='house') send('sit');
   }
@@ -333,7 +333,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     let next='';
     if(coast){
       if(p.secretArea) next='비밀 장소에서 나오기 [E]';
-      else if(!p.ride&&!p.passenger&&secrets.some(s=>near(p,s.x,s.z,4))) next='수상한 표식 살펴보기 [E]';
+      else if(!p.ride&&!p.passenger&&secrets.some(s=>!s.lighthouse&&near(p,s.x,s.z,4))) next='수상한 표식 살펴보기 [E]';
       else if(p.passenger) next='동승 중 · X로 내리기';
       else if(p.ride) next=vehicles[p.ride-1].name+' · X로 내리기';
     }
