@@ -295,7 +295,7 @@ function syncScreens(){
   if(renderer) (dressing?preview:viewport).append(renderer.domElement);
   resize();
 }
-let flingView=null,priorFlingView;
+let flingView=null,priorFlingView,flingSimple=false;
 let flingQuality=localStorage.getItem('orbit-fling-quality')??'auto';
 const flingPresets={
   low:{ratio:.64,far:70,fog:.012,shadow:0},
@@ -315,6 +315,7 @@ function applyFlingQuality(){
     return;
   }
   const preset=flingPreset();
+  flingView?.setSimple(flingSimple||flingQuality==='low');
   camera.far=preset.far;
   camera.updateProjectionMatrix();
   scene.fog.density=preset.fog;
@@ -408,7 +409,9 @@ function build(next) {
     light.intensity=2.3;
     hemisphere.intensity=1.45;
     hemisphere.groundColor.setHex(0x627676);
+    flingSimple=false;
     flingView=buildFlingView(scenery,sign);
+    flingView.setSimple(flingQuality==='low');
   }
   if(onCoast){
     coastAnimation=buildCoast(scenery,sign,{beachLife:mode==='coast'});
@@ -1248,6 +1251,7 @@ el('fling-peer-hud').onclick=showFlingPeers;
 el('fling-quality').value=flingQuality;
 el('fling-quality').onchange=event=>{
   flingQuality=event.target.value;
+  flingSimple=false;
   localStorage.setItem('orbit-fling-quality',flingQuality);
   applyFlingQuality();
 };
@@ -1444,6 +1448,10 @@ if(renderer) {
     const current=renderer.getPixelRatio(),maxRatio=resolutionCap();
     if(slowFrames/frameCount>.32){
       fastWindows=0;
+      if(mode==='fling'&&flingQuality==='auto'&&!flingSimple){
+        flingSimple=true;
+        flingView?.setSimple(true);
+      }
       const lower=Math.max(mode==='fling'?.48:.60,current-.13);
       if(lower<current) renderer.setPixelRatio(lower);
     }else if(performanceTime/frameCount<17.6){

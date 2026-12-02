@@ -245,12 +245,12 @@ export function runFling(state,elapsed,now,commands,player,peers=[]){
       const {x,y,z}=body.position;
       if(type.id==='balloon'&&y<9) body.applyForce(up.scale(9.3));
       for(const {key,x:dx,z:dz,r} of flingDevices){
-        if(y>10||Math.hypot(x-dx,z-dz)>r) continue;
+        if(y>10||(x-dx)**2+(z-dz)**2>r*r) continue;
         if(key==='spring'&&body.velocity.y<1&&y<1.55){body.velocity.y=10+5/body.mass;body.wakeUp();}
         if(key==='fan') body.applyForce(new Vec3(body.mass*18,body.mass*13,0));
         if(key==='low') body.applyForce(up.scale(body.mass*15.6));
         if(key==='magnet'&&type.surface==='metal'&&y<3.5){
-          if(Math.hypot(x-dx,z-dz)>.25) body.wakeUp();
+          if((x-dx)**2+(z-dz)**2>.0625) body.wakeUp();
           const force=new Vec3(dx-x,0,dz-z).scale(body.mass*5);
           body.applyForce(bounded(force,body.mass*15));
         }

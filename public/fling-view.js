@@ -370,6 +370,30 @@ export function buildFlingView(stage,sign){
     shadow.scale.set(type.size[0]*.48,type.size[2]*.5,1);
     return {mesh,shadow,type};
   });
+  // Render simple silhouettes in three draw calls when extended frame times demand it.
+  const simpleMaterial=new T.MeshLambertMaterial();
+  const simpleMeshes=[
+    new T.InstancedMesh(geometry.box,simpleMaterial,objects.length),
+    new T.InstancedMesh(geometry.ball,simpleMaterial,objects.length),
+    new T.InstancedMesh(geometry.drum,simpleMaterial,objects.length)
+  ];
+  const simpleMatrix=new T.Matrix4(),simpleScale=new T.Vector3(),simpleColor=new T.Color();
+  for(const mesh of simpleMeshes){
+    mesh.count=0;
+    mesh.frustumCulled=false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    stage.add(mesh);
+  }
+  function simpleProp(object){
+    const {mesh,type}=object;
+    const batch=simpleMeshes[['ball','balloon'].includes(type.model)?1:
+      ['drum','tire','bin','bucket','canister','bobbin','buoy'].includes(type.model)?2:0];
+    const i=batch.count++;
+    simpleMatrix.compose(mesh.position,mesh.quaternion,simpleScale.fromArray(type.size));
+    batch.setMatrixAt(i,simpleMatrix);
+    batch.setColorAt(i,simpleColor.setHex(type.color));
+  }
+  let simple=false;
   const cables=new Map();
   const tubes=new T.CylinderGeometry(1,1,1,8);
   const a=new T.Vector3(),b=new T.Vector3(),delta=new T.Vector3(),yAxis=new T.Vector3(0,1,0),q=new T.Quaternion();
@@ -388,6 +412,7 @@ export function buildFlingView(stage,sign){
   }
   return {
     objects,
+    setSimple(value){simple=value;sky.visible=!value;},
     ragdoll(id,avatar,dt,visible){
       const pose=data?.dolls[id]?.parts;
       let doll=dolls.get(id);
@@ -419,30 +444,41 @@ export function buildFlingView(stage,sign){
       return true;
     },
     receive(packet){if(!data||packet.revision>=data.revision) data=packet;},
-    render(dt,time,eye,localId,heldId,prediction){
+    render(dt,time,eye,localId,heldId,prediction,pendingGrab){
       pond.material.opacity=.75+Math.sin(time*.001)*.05;
       for(const rotor of moving) rotor.rotation.x=time*.008;
       if(!data) return;
       const blend=1-Math.exp(-dt*22);
+      for(const batch of simpleMeshes) batch.count=0;
       objects.forEach(({mesh,shadow,type},i)=>{
         const row=data.objects[i];
         if(!row) return;
         a.set(row[0],row[1],row[2]);q.set(row[3],row[4],row[5],row[6]);
         if(i===heldId) a.add(prediction);
         const visible=i===heldId||a.distanceToSquared(eye)<2601;
-        mesh.visible=visible;
-        shadow.visible=visible&&a.distanceToSquared(eye)<1024;
+        mesh.visible=visible&&!simple;
+        shadow.visible=visible&&!simple&&a.distanceToSquared(eye)<1024;
         if(!havePose||mesh.position.distanceToSquared(a)>81){mesh.position.copy(a);mesh.quaternion.copy(q);}
         else{mesh.position.lerp(a,i===heldId?1-Math.exp(-dt*42):blend);mesh.quaternion.slerp(q,blend);}
+        if(simple&&visible) simpleProp(objects[i]);
         shadow.position.set(mesh.position.x,.052,mesh.position.z);
         shadow.material.opacity=.18*T.MathUtils.clamp(1-(mesh.position.y-type.size[1]/2)/8,0,1);
       });
+      for(const batch of simpleMeshes) if(batch.count){
+        batch.instanceMatrix.needsUpdate=true;
+        batch.instanceColor.needsUpdate=true;
+      }
       havePose=true;
       for(const [id,doll] of dolls) if(!data.dolls[id]){
         doll.group.removeFromParent();
         dolls.delete(id);
       }
       const live=new Set();
+      if(pendingGrab&&!data.holds[localId]){
+        a.copy(eye);a.y-=.27;
+        cable('pending-grab',0x90d9c9,a,pendingGrab.mesh.position);
+        live.add('pending-grab');
+      }
       for(const [owner,hold] of Object.entries(data.holds)){
         const object=objects[hold.id]?.mesh??dolls.get(hold.id)?.parts[0];
         if(!object)continue;

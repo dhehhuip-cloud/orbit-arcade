@@ -59,9 +59,10 @@ export function createSocket({auth,autoConnect=true}){
     const requestController=new AbortController();
     controller=requestController;
     const timeout=setTimeout(()=>requestController.abort(),2400);
-    let delay=100,minimum=25;
+    let delay=100,minimum=25,interactive=false;
     try{
-      const {interactive,...movement}=socket.movement?.()??{samples:[]};
+      const {interactive:playing,...movement}=socket.movement?.()??{samples:[]};
+      interactive=playing;
       if(socket.connected&&!inFlight&&queue.length) inFlight={serial:++serial,events:queue.splice(0,8)};
       if(socket.connected) delay=interactive?60:document.hidden?600:130;
       if(interactive) minimum=12;
@@ -111,7 +112,10 @@ export function createSocket({auth,autoConnect=true}){
       delay=socket.connected?110*2**Math.min(failures-1,3):1200;
     } finally {
       clearTimeout(timeout);
-      if(epoch===generation) schedule(epoch,Math.max(minimum,delay-(performance.now()-started)));
+      if(epoch===generation){
+        const requestedFlingAction=interactive&&!failures&&!inFlight&&queue.some(([kind])=>kind.startsWith('fling-'));
+        schedule(epoch,requestedFlingAction?0:Math.max(minimum,delay-(performance.now()-started)));
+      }
     }
   }
   if(autoConnect) schedule(generation,0);

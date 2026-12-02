@@ -7,10 +7,10 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
   const label=document.getElementById('fling-label');
   const escape=document.getElementById('fling-safe');
   const stats=document.getElementById('fling-stats');
-  const direction=new T.Vector3(),eye=new T.Vector3(),at=new T.Vector3(),prediction=new T.Vector3(),serverAim=new T.Vector3(),size=new T.Vector3(),localRay=new T.Ray();
+  const direction=new T.Vector3(),eye=new T.Vector3(),at=new T.Vector3(),prediction=new T.Vector3(),pivotWorld=new T.Vector3(),size=new T.Vector3(),localRay=new T.Ray();
   const hit=new T.Vector3(),bounds=new T.Box3(),inverse=new T.Quaternion();
   const holdActions=['fling-throw','fling-near','fling-far','fling-rotate','fling-link','fling-unlink'].map(id=>document.getElementById(id));
-  let state,rotation=false,turn=[0,0],range=6,nextSend=0,tap,hover,lastHold=null,lastInspect=0,active=false,soundTime=0,audio;
+  let state,rotation=false,turn=[0,0],range=6,nextSend=0,tap,hover,lastHold=null,lastInspect=0,active=false,soundTime=0,audio,pendingGrab;
   function effect(frequency,duration=.11,power=.13){
     if(!audio||audio.state!=='running') return;
     power*=Number(localStorage.getItem('fling-volume')??80)/100;
@@ -36,7 +36,14 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
     if(!enabled()) return;
     unlock();
     if(hold()) send('drop');
-    else send('grab',aim());
+    else {
+      const p=player();
+      const target=p?inspect(p):null;
+      if(send('grab',aim())&&target){
+        pendingGrab={target,until:performance.now()+420};
+        label.textContent=target.type.name+' · 잡는 중…';
+      }
+    }
   }
   function throwProp(){if(hold()) send('throw',aim());}
   function changeDistance(n){
@@ -82,6 +89,7 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
     state=packet;
     view()?.receive(packet);
     const current=hold()?.id??null;
+    if(current!==null) pendingGrab=null;
     if(current!==lastHold){
       effect(current===null?250:580);
       if(current!==null) range=hold().length;
@@ -134,7 +142,7 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
   }
   return {
     enter(playing){
-      active=playing;hud.hidden=!playing;state=undefined;rotation=false;lastHold=null;hover=null;turn=[0,0];
+      active=playing;hud.hidden=!playing;state=undefined;rotation=false;lastHold=null;hover=null;turn=[0,0];pendingGrab=null;
       if(!playing&&audio){audio.close().catch(()=>{});audio=null;}
     },
     key(code){
@@ -163,15 +171,22 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
       prediction.set(0,0,0);
       if(angles&&typeof current.id==='number'){
         directionAt(direction,angles);
-        directionAt(serverAim,current.aim);
-        prediction.copy(direction).multiplyScalar(range).addScaledVector(serverAim,-current.length).clampLength(0,1.1);
+        const object=view()?.objects[current.id];
+        const pose=state?.objects[current.id];
+        if(object&&pose){
+          inverse.set(pose[3],pose[4],pose[5],pose[6]);
+          pivotWorld.fromArray(current.pivot).applyQuaternion(inverse);
+          pivotWorld.x+=pose[0];pivotWorld.y+=pose[1];pivotWorld.z+=pose[2];
+          prediction.copy(eye).addScaledVector(direction,range).sub(pivotWorld).clampLength(0,1.7);
+        }
         if(flingStatic.some(([x,y,z,w,h,d])=>{
           size.set(w/2,h/2,d/2);at.set(x,y,z);
           bounds.min.copy(at).sub(size);bounds.max.copy(at).add(size);
           return localRay.set(eye,direction).intersectBox(bounds,hit)&&hit.distanceTo(eye)<range+.45;
         })) prediction.set(0,0,0);
       }
-      view()?.render(dt,now,eye,identity(),current?.id,prediction);
+      if(pendingGrab&&now>=pendingGrab.until) pendingGrab=null;
+      view()?.render(dt,now,eye,identity(),current?.id,prediction,pendingGrab?.target);
       if(angles&&now>nextSend){
         if(send('aim',[angles,range,turn])) {nextSend=now+50;turn=[0,0];}
       }
@@ -180,7 +195,7 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
       const target=enabled()&&!current?inspect(p):null;
       if(target!==hover){view()?.highlight(target);hover=target;}
       const text=p.flingRecover?'잡혔어요 · G로 탈출':current?rotation?'회전 중 · R로 조준 복귀':view()?.objects[current.id]?.type.name??'플레이어':
-        target?target.type.name+' · 잡기 [E]':'가까운 물체를 조준하세요';
+        pendingGrab?pendingGrab.target.type.name+' · 잡는 중…':target?target.type.name+' · 잡기 [E]':'가까운 물체를 조준하세요';
       label.textContent!==text&&(label.textContent=text);
       action.textContent=current?'놓기':'잡기';
       for(const button of holdActions) button.disabled=!current;
