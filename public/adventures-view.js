@@ -62,7 +62,7 @@ function makeCrab(stage,box,sign){
 }
 export function coastSights(stage,box,sign){
   const regions=[];
-  for(const [index,palette] of [[9,[0xf399a6,0xf9d38d,0xd5aee0]],[10,[0xb4b6e1,0xe4a6aa,0x85c3c4]],[11,[0xffbf91,0xbc9fc3,0xe0959b]]]){
+  for(const [index,palette] of [[10,[0xb4b6e1,0xe4a6aa,0x85c3c4]],[11,[0xffbf91,0xbc9fc3,0xe0959b]]]){
     const [x,z,title]=coastStops[index],y=coastHeight(x,z),root=group(stage);
     const rail=[],flowers=[];
     box(root,x,y+.10,z,13,.20,8,0xaa9079);

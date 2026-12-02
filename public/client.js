@@ -41,8 +41,8 @@ let photo=false, savePhoto=false, photoRequest=0, photoUrl, noticeTimer, fallbac
 const photoCameraPosition=new T.Vector3();
 const dayFog=new T.Color(0x95b0c0), sunsetFog=new T.Color(0xc28d7c);
 const sunDay=new T.Color(0xffedcf), sunDusk=new T.Color(0xffa36f);
-const skyDay=new T.Color(0xb5d3ee), skyNight=new T.Color(0x6576a6);
-const coastGround=new T.Color(0x9b826c), defaultGround=new T.Color(0x70577b);
+const skyDay=new T.Color(0xb5d3ee), skyNight=new T.Color(0x98abd0);
+const coastGround=new T.Color(0x9b826c), coastNightGround=new T.Color(0x807a76), moon=new T.Color(0xc1d2ed), defaultGround=new T.Color(0x70577b);
 const bubbles=new Map();
 const visited=new Set();
 const route=el('coast-destination');
@@ -1492,14 +1492,14 @@ if(renderer) {
       coastDay=day;
       coastSocial?.(day,predicted);
       light.position.set(sun.x*100,Math.max(.16,sun.y)*100,sun.z*100);
-      light.color.copy(sunDay).lerp(sunDusk,sunset);
-      light.intensity=.03+day*(1.64+sunset*.59);
-      ambient.intensity=.78+day*.63;
+      light.color.copy(sunDay).lerp(sunDusk,sunset).lerp(moon,(1-day)*.94);
+      light.intensity=.25+day*(1.42+sunset*.59);
+      ambient.intensity=1.10+day*.31;
       ambient.color.copy(skyNight).lerp(skyDay,day);
-      ambient.groundColor.copy(defaultGround).lerp(coastGround,day);
+      ambient.groundColor.copy(coastNightGround).lerp(coastGround,day);
       const fog=scene.fog.color;
       fog.copy(dayFog).lerp(sunsetFog,sunset*.73);
-      if(day<1) fog.multiplyScalar(.18+.82*day);
+      if(day<1) fog.multiplyScalar(.30+.70*day);
       extra.day(day);
     }
     renderer.render(scene,camera);

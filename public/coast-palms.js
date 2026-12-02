@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {coastHeight,coastShore} from './world.js';
+import {cafe,townShops,harborWalk,harborWalkX,coastHeight,coastShore} from './world.js';
 import {coastMaterial} from './coast-materials.js';
 
 function palmTrunk(){
@@ -95,7 +95,9 @@ export function buildPalms(stage){
   for(let i=0;i<46;i++){
     const z=-330+i*15;
     const candidates=[[103,z]];
-    if(i%3===0) candidates.push([coastShore(z)-23,z]);
+    const beachX=coastShore(z)-17;
+    const byPath=z>harborWalk.north-4&&z<harborWalk.south+5&&Math.abs(beachX-harborWalkX(z))<4.5;
+    if(i%3===0&&!byPath&&![cafe,...townShops].some(site=>Math.hypot(beachX-site.x,z-site.z)<13)) candidates.push([beachX,z]);
     for(const point of candidates){
       const key=Math.floor(z/96);
       if(!tiles.has(key)) tiles.set(key,[]);

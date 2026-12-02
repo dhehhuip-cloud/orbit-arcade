@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {coastHeight,coastShore,coastStops} from './world.js';
+import {cafe,townShops,harborWalk,harborWalkX,coastHeight,coastShore,coastStops} from './world.js';
 import {buildBeach,buildBeachLife,buildDistricts,scallopGeometry} from './coast-detail.js';
 
 import {coastMaterial} from './coast-materials.js';
@@ -66,7 +66,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   roofProfile.closePath();
   const gable=new T.ExtrudeGeometry(roofProfile,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
   const shapes={
-    planks:cube,paving:cube,stucco:cube,gable,tiles:cube,shell:scallopGeometry(),box:cube,
+    planks:cube,paving:cube,flagstone:cube,stucco:cube,gable,tiles:cube,shell:scallopGeometry(),box:cube,
     cylinder:new T.CylinderGeometry(.5,.5,1,9),leaf:new T.SphereGeometry(.5,9,5),cone:new T.ConeGeometry(.5,1,8)
   };
   const lists=new Map();
@@ -82,6 +82,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   }
   const box=(...args)=>prop('box',...args);
   buildDistricts(group,sign,prop);
+  const lightWalk=buildHarborWalk(group,prop);
   if(beachLife) buildBeach(group,sign,prop);
   const animateWildlife=beachLife?buildBeachLife(group):null;
   function road(x,z,w,d){
@@ -175,7 +176,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   }
   const surface=new T.MeshStandardMaterial({roughness:.86});
   const surfaces={planks:coastMaterial('wood',{roughness:.85}),
-    paving:coastMaterial('asphalt',{roughness:.98}),stucco:coastMaterial('plaster',{roughness:.88}),
+    paving:coastMaterial('asphalt',{roughness:.98}),flagstone:coastMaterial('pavers',{roughness:.94}),stucco:coastMaterial('plaster',{roughness:.88}),
     tiles:coastMaterial('tile',{roughness:.89})};
   const lamp=new T.MeshBasicMaterial({color:0xffffff});
   for(const [key,instances] of lists){
@@ -209,6 +210,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     atmosphere.seconds.value=seconds;
     breeze(seconds);
     panorama(seconds,day,player);
+    lightWalk(day,player);
     lamp.color.setScalar(.25+(1-day)*.75);
     const natural=day<.20?(epoch%42000)/1000:99;
     const age=Math.min(natural,lastLaunch?Math.max(0,(epoch-lastLaunch)/1000):99);
@@ -229,6 +231,88 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
       sparkGeometry.attributes.color.needsUpdate=true;
     }
     return lighting;
+  };
+}
+
+function buildHarborWalk(group,prop){
+  const width=5.8;
+  const paving=coastMaterial('pavers',{vertexColors:true,roughness:.91});
+  const span=harborWalk.south-harborWalk.north;
+  const vertices=[],indices=[],colors=[];
+  const color=new T.Color();
+  for(let i=0;i<=144;i++){
+    const z=harborWalk.south-span*i/144,x=harborWalkX(z);
+    const y=coastHeight(x,z);
+    for(const [offset,height,tint] of [
+      [-width/2-.24,.024,0xaca593],[-width/2,.11,0xada892],
+      [0,.113,0xcac0aa],[width/2,.11,0xb7af9b],[width/2+.24,.024,0x988e7f]
+    ]){
+      vertices.push(x+offset,y+height,z);
+      color.setHex(tint).multiplyScalar(.97+Math.sin(i*.77)*.036);
+      colors.push(color.r,color.g,color.b);
+    }
+    if(i) for(let j=0;j<4;j++){
+      const a=(i-1)*5+j,b=i*5+j;
+      indices.push(a,a+1,b,b,a+1,b+1);
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const walk=new T.Mesh(geometry,paving);
+  walk.name='Lighthouse promenade';
+  group.add(walk);
+  const sidewalk=(x,z,w,d)=>prop('flagstone',x,.06,z,w,.12,d,0xc0b49f);
+  const entries=townShops.map(shop=>[shop.x,shop.z+4.7]);
+  entries.push([cafe.x+12.9,cafe.z]);
+  for(const [x,z] of entries){
+    const end=harborWalkX(Math.max(harborWalk.north,z))-width/2+.7;
+    if(end>x) sidewalk((x+end)/2,z,end-x+1.2,2.8);
+  }
+  const endX=harborWalkX(harborWalk.north),endZ=harborWalk.north;
+  const towerX=105.5,towerZ=-289.9;
+  prop('flagstone',(endX+towerX)/2,.06,(endZ+towerZ)/2,3,.12,
+    Math.hypot(towerX-endX,towerZ-endZ)+1,0xb9ae99,Math.atan2(towerX-endX,towerZ-endZ));
+  const heads=[];
+  for(let i=0;i<25;i++){
+    const z=harborWalk.south-5-i*(span-9)/24;
+    const x=harborWalkX(z)+2.16,y=coastHeight(x,z);
+    prop('cylinder',x,y+1.55,z,.135,3.1,.135,0x4b514e);
+    prop('cylinder',x,y+.18,z,.30,.35,.3,0x545853);
+    prop('cylinder',x,y+3.02,z,.27,.32,.27,0xf5c58d,0,0,0,true);
+    prop('cone',x,y+3.27,z,.46,.22,.46,0x404846);
+    heads.push(new T.Vector3(x-.54,y+2.94,z));
+  }
+  const lights=Array.from({length:2},()=>{
+    const light=new T.PointLight(0xffce9c,0,16,2);
+    group.add(light);
+    return light;
+  });
+  let first,second,last=-Infinity,lastX=0,lastZ=0;
+  return (day,player)=>{
+    if(!player){for(const light of lights) light.intensity=0;return;}
+    const clock=performance.now();
+    if(clock-last>180||(player.x-lastX)**2+(player.z-lastZ)**2>8**2){
+      let firstDist=Infinity,secondDist=Infinity;
+      first=second=null;
+      for(const position of heads){
+        const dist=(position.x-player.x)**2+(position.z-player.z)**2;
+        if(dist<firstDist){second=first;secondDist=firstDist;first=position;firstDist=dist;}
+        else if(dist<secondDist){second=position;secondDist=dist;}
+      }
+      last=clock;
+      lastX=player.x;
+      lastZ=player.z;
+    }
+    for(const [i,position] of [first,second].entries()){
+      if(!position) continue;
+      const lamp=lights[i];
+      lamp.position.copy(position);
+      const distance=Math.hypot(position.x-player.x,position.z-player.z);
+      lamp.intensity=38*(1-T.MathUtils.smoothstep(distance,22,42))*(1-day);
+    }
   };
 }
 

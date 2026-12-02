@@ -22,9 +22,10 @@ const finishes={
     float grain=coastNoise(q*19.)-.5;
     float mottling=coastNoise(q*.23)+.54*coastNoise(q*.61+12.);
     float sand=smoothstep(-36.,-14.,shore);
-    float ripples=sin(q.x*8.0+q.y*1.12+coastNoise(q*.7)*4.0);
+    float ridges=q.x*8.0+q.y*1.12+coastNoise(q*.7)*4.0;
+    float ripples=sin(ridges)*(1.-smoothstep(.4,2.,fwidth(ridges)));
     float wrack=smoothstep(.81,.92,mottling)*smoothstep(-20.,-6.,shore)*(1.-smoothstep(-6.,-2.,shore));
-    diffuseColor.rgb*=.87+.23*mottling+.13*grain+sand*.06*ripples;
+    diffuseColor.rgb*=.87+.23*mottling+.13*grain+sand*.038*ripples;
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.64,.61,.52),wrack*.68);
   `,
   wood:`
@@ -63,6 +64,15 @@ const finishes={
     float seam=smoothstep(.06,.17,fract(q.y))*smoothstep(.046,.12,fract(q.x+mod(row,2.)*.5));
     float fired=coastHash(vec2(floor(q.x+mod(row,2.)*.5),row));
     diffuseColor.rgb*=.55+seam*(.32+fired*.32)+coastNoise(q*9.)*.08;
+  `,
+  pavers:`
+    vec2 path=coastSurfacePosition.xz*vec2(1.55,2.4);
+    float row=floor(path.y);
+    path.x+=mod(row,2.)*.5;
+    vec2 tile=fract(path);
+    float edge=smoothstep(.016,.073,min(min(tile.x,1.-tile.x),min(tile.y,1.-tile.y)));
+    float pores=coastNoise(path*14.);
+    diffuseColor.rgb*=.72+edge*(.22+coastHash(floor(path))*.14)+pores*.059;
   `,
   gravel:`
     vec2 q=coastSurfacePosition.xz;

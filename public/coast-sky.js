@@ -59,11 +59,15 @@ void main(){
   float coast=q.x-coastline(q.y);
   if(coast<0.) discard;
   float t=seconds;
-  float longWave=sin(dot(q,vec2(.15,.079))-t*1.11);
-  float chop=sin(dot(q,vec2(.48,-.29))+t*1.49);
+  float distToEye=length(cameraPosition-p);
+  float swell=coastNoise(q*.027+vec2(-t*.013,t*.018))-.5;
+  float longWave=sin(dot(q,vec2(.15,.079))-t*1.11+swell*3.1);
+  float chop=sin(dot(q,vec2(.48,-.29))+t*1.49+swell*2.2);
   float crossWave=sin(dot(q,vec2(.83,.62))-t*1.23);
-  float small=sin(dot(q,vec2(2.54,-2.03))+t*2.1);
-  vec3 normal=normalize(vec3(.071*longWave+.046*crossWave,.99,.078*chop+.033*small));
+  float smallPhase=dot(q,vec2(2.54,-2.03))+t*2.1;
+  float small=sin(smallPhase)*(1.-smoothstep(.27,1.65,fwidth(smallPhase)));
+  float surfaceDetail=1.-smoothstep(54.,300.,distToEye);
+  vec3 normal=normalize(vec3(.071*longWave+.046*crossWave*surfaceDetail,.99,.078*chop*surfaceDetail+.033*small));
   vec3 view=normalize(cameraPosition-p);
   float fresnel=.027+.83*pow(1.-max(dot(normal,view),0.),4.);
   vec3 reflected=reflect(-view,normal);
@@ -81,8 +85,7 @@ void main(){
     *smoothstep(-2.2,.6,coast)*(1.-smoothstep(4.,9.,coast));
   float caps=smoothstep(1.64,2.38,longWave+chop+crossWave*.54)*.17;
   base=mix(base,vec3(.66,.75,.73)*(.35+day*.65),min(.86,spindrift*.75+caps));
-  float distanceToEye=length(cameraPosition-p);
-  base=mix(base,clearSky(normalize(vec3(-view.x,.0001,-view.z)),sun,day,sunset),smoothstep(145.,530.,distanceToEye)*.52);
+  base=mix(base,clearSky(normalize(vec3(-view.x,.0001,-view.z)),sun,day,sunset),smoothstep(145.,530.,distToEye)*.52);
   gl_FragColor=vec4(base,1.);
   #include <colorspace_fragment>
 }

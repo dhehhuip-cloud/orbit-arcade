@@ -26,13 +26,20 @@ export const maps = {
   coins: [[0,0,0,22,20,0x705348]],
   lava: [[0,0,8,7,5,0x853e50],[-3,.5,2,4,4,0xa64b55],[2,1,-2,4,4,0xb44e56],[-1,1.5,-7,4,4,0xc7645e],[2,2,-12,3.7,3.15,0xce7769],[-1.4,2.6,-17.3,3.25,2.8,0xd8816c],[2.4,3.15,-22.6,4.1,3.2,0xe68567]]
 };
+export const coastShore=z=>163+27*Math.cos(z*.013)+16*Math.sin(z*.026);
+const cafeX=151,cafeZ=43;
+export const cafe={x:cafeX,z:cafeZ,counter:[cafeX-2,cafeZ-3]};
+export const harborWalk={south:105.4,north:-279};
+export const harborWalkX=z=>{
+  const shore=coastShore(z);
+  return shore-Math.min(28,Math.max(13,shore-110));
+};
 export const coastStops=[
   [95,112,'선착장 광장'], [214,112,'솔라 피어'], [60,-46,'마리나 지구'],
   [-111,48,'팜 애비뉴'],[-165,-114,'시내 전망대'],
-  [-287,-237,'노을 공원'],[100,-292,'등대 곶'],[126,272,'서프 비치'], [138,95,'해변 카페'],[113,123,'꽃빛 산책길'],
+  [-287,-237,'노을 공원'],[100,-292,'등대 곶'],[126,272,'서프 비치'], [cafe.x,cafe.z,'해변 카페'],[harborWalkX(2),2,'해안 산책로'],
   [89,-248,'등대 바람길'],[-248,-204,'황혼 전망대']
 ];
-export const coastShore=z=>163+27*Math.cos(z*.013)+16*Math.sin(z*.026);
 export function coastHeight(x,z) {
   const hill=Math.max(0,Math.min(1,(-x-150)/210));
   return hill*hill*(9+10*Math.sin(z*.013)**2+16*Math.exp(-(((z+205)/115)**2)));
@@ -56,7 +63,6 @@ const buildingsByPlot=new Map(coastBuildings.map(building=>{
   const [x,z]=building;
   return [x+','+z,building];
 }));
-export const cafe={x:138,z:95,counter:[136,92]};
 export const cafeWalls=[
   [-5.8,0,.24,9,3.4], [0,-4.5,11.6,.24,3.4],
   [-3.6,4.5,4.4,.24,3.4], [3.6,4.5,4.4,.24,3.4],
@@ -67,7 +73,7 @@ export const cafeMenu=[
   {name:'솔라 레모네이드',price:12}, {name:'바다 소금 라테',price:18}, {name:'노을 아이스티',price:15}
 ];
 export const coastBenches=[
-  [148,92,Math.PI/2,'카페 테라스'],[148,98,Math.PI/2,'카페 테라스'],
+  [cafe.x+10,cafe.z-3,Math.PI/2,'카페 테라스'],[cafe.x+10,cafe.z+3,Math.PI/2,'카페 테라스'],
   [130,120,Math.PI/2,'선착장 산책로'],[142,146,Math.PI/2,'해안 산책로'],
   [98,-285,Math.PI/2,'등대 전망'],[-280,-229,.8,'노을 공원 전망'],[129,271,Math.PI/2,'서프 비치']
 ];
@@ -81,8 +87,12 @@ export const onCoastFoot=p=>p.mode==='coast'&&p.ground&&!p.ride&&!p.passenger&&!
 export const atCafeCounter=p=>onCoastFoot(p)&&!p.sitting&&Math.abs(p.x-cafe.x)<5.5&&
   Math.abs(p.z-cafe.z)<4.2&&near(p,...cafe.counter,3.3);
 export function coastSolid(x,y,z,radius=.34){
-  if(townShops.some(shop=>Math.abs(x-shop.x)<4.3&&Math.abs(z-shop.z)<3.4&&(Math.abs(x-shop.x)<4.06+radius&&Math.abs(z-shop.z)<3.12+radius&&Math.abs(y-3.37)<.08+radius||shopWalls.some(
-      ([dx,dz,w,d,h])=>y<h&&Math.abs(x-shop.x-dx)<w/2+radius&&Math.abs(z-shop.z-dz)<d/2+radius)))) return true;
+  if(townShops.some(shop=>{
+    const localX=x-shop.x,localZ=z-shop.z;
+    if(Math.abs(localX)>4.15+radius||Math.abs(localZ)>3.24+radius) return false;
+    if(y>=3.27-radius&&y<(shop.city?7.1:3.5)+radius) return true;
+    return shopWalls.some(([dx,dz,w,d,h])=>y<h&&Math.abs(localX-dx)<w/2+radius&&Math.abs(localZ-dz)<d/2+radius);
+  })) return true;
   if(y<21&&Math.hypot(x-110,z+292)<Math.max(1.72,3.38-y*.071)+radius) return true;
   if(Math.abs(x-82)<4+radius&&Math.abs(z-103)<4+radius&&y<6) return true;
   if(Math.abs(x-cafe.x)<7&&Math.abs(z-cafe.z)<6&&
@@ -303,20 +313,20 @@ function entersProp([cx,cz,w,d,top],p,x,z){
   return inside(x,z)&&!inside(p.x,p.z);
 }
 
+export const townShops=[
+  {name:'하버 베이커리',x:152,z:20,color:0xd4ac96,city:true,item:'꿀버터 스콘',price:20},
+  {name:'파도 꽃방',x:147,z:-3,color:0xa9b9a1,city:true,item:'노을 꽃다발',price:32},
+  {name:'수평선 낚시용품점',x:152,z:70,color:0x91aece,item:'유리 찌 기념품',price:25}
+];
 export const townNPCs=[
   {name:'안내원 하루',x:101,z:104,color:0xffb068,line:'바다가 잘 보이는 곳을 찾나요? 선착장에서 걷기부터 해봐요.'},
-  {name:'제빵사 리나',x:108,z:85.25,shop:0,color:0xe4868c,line:'오늘은 바닷바람이 좋아요. 산책 전에 따뜻한 빵 한 조각 어때요?'},
-  {name:'꽃집 주인 이안',x:120,z:84.25,shop:1,color:0x82c296,line:'노을에 비친 꽃잎은 낮이랑 색이 또 달라요.'},
+  {name:'제빵사 리나',x:townShops[0].x,z:townShops[0].z-1.75,shop:0,color:0xe4868c,line:'오늘은 바닷바람이 좋아요. 산책 전에 따뜻한 빵 한 조각 어때요?'},
+  {name:'꽃집 주인 이안',x:townShops[1].x,z:townShops[1].z-1.75,shop:1,color:0x82c296,line:'노을에 비친 꽃잎은 낮이랑 색이 또 달라요.'},
   {name:'부두지기 윤',x:170,z:113,color:0x619ec8,line:'부두 끝에서는 낚싯바늘을 던질 수 있어요.'},
   {name:'등대지기 미라',x:100,z:-284,color:0x9c92ff,line:'등대에서 보는 밤바다는 하루의 끝을 쉬어 가기에 좋아요.'},
-  {name:'카페 직원 새봄',x:136,z:91.45,color:0xf2bd83,line:'어서 오세요. 어떤 음료로 드릴까요?',shop:'cafe'},
-  {name:'낚시용품점 주인 파람',x:154,z:99.75,shop:2,color:0x5587a0,line:'처음 낚시하러 왔나요? 부두 끝에서 낚싯대를 던져 봐요.'},
+  {name:'카페 직원 새봄',x:cafe.x-2,z:cafe.z-3.55,color:0xf2bd83,line:'어서 오세요. 어떤 음료로 드릴까요?',shop:'cafe'},
+  {name:'낚시용품점 주인 파람',x:townShops[2].x,z:townShops[2].z-1.75,shop:2,color:0x5587a0,line:'처음 낚시하러 왔나요? 부두 끝에서 낚싯대를 던져 봐요.'},
   {name:'광부 솔',x:83,z:130,color:0xe7ae52,line:'광산 안쪽에서 금빛으로 빛나는 광석을 찾아보세요.'}
-];
-export const townShops=[
-  {name:'하버 베이커리',x:108,z:87,color:0xeca281,item:'꿀버터 스콘',price:20},
-  {name:'파도 꽃방',x:120,z:86,color:0x8eb8a2,item:'노을 꽃다발',price:32},
-  {name:'수평선 낚시용품점',x:154,z:101.5,color:0x91aece,item:'유리 찌 기념품',price:25}
 ];
 export const shopWalls=[
   [-3.8,0,.22,5.7,3.4],[3.8,0,.22,5.7,3.4],[0,-2.85,7.6,.22,3.4],
@@ -337,7 +347,7 @@ export const houseExit=[0,9];
 export const mineExit=[0,33];
 export const teleportCost=750;
 export const petCost=160;
-export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[98,-288],[129,266],[138,102],[112,122],[90,-246],[-248,-204]];
+export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[98,-288],[129,266],[cafe.x,cafe.z+6],[harborWalkX(2),2],[90,-246],[-248,-204]];
 export const mineOres=[
   [-6,25],[6,22],[-11,13],[12,10],[-17,5],[18,-2],[-9,-7],[9,-13],
   [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35]

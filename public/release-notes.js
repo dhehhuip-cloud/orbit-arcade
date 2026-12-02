@@ -57,6 +57,7 @@ export function bindReleaseNotes(releasePointer){
   find('updates-open').onclick=()=>{
     releasePointer();
     if(!list.childElementCount){
+      add(currentDate,null,'등대까지 이어지는 해안길','카페와 낚시용품점을 해안 산책로 옆으로 옮겼어요. 제과점과 꽃집은 산책로의 도시 쪽에 지은 2층 상가의 1층으로 들어갔고, 밤에는 가로등이 길을 비춰요.');
       add(currentDate,null,'솔라 만 해안과 광산 수정','카페와 가게의 지붕을 닫고, 바닷물이 해안선 안쪽에 보이던 문제를 고쳤어요. 광산은 흙바닥과 암석 천장으로 바뀌었고, 아바타 걸음과 옷도 다듬었어요.');
       add(currentDate,null,'솔라 만 해안 그래픽','하늘과 바다가 같은 태양을 반사하고, 파도 거품과 모래 물결 자국이 보이도록 바뀌었어요. 부두의 나뭇결, 카페 지붕과 바람에 움직이는 야자수도 새로 손봤어요.');
       add(currentDate,23,'솔라 만의 가게와 등대','해변 카페와 제과점, 꽃집, 낚시용품점에 들어가 보세요. NPC와 대화하면 시점이 전환되고, 아이템 바에 담은 음료와 간식은 사용할 수 있어요. 등대 전망대와 해안 풍경도 새로 손봤어요.');

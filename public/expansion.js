@@ -96,13 +96,6 @@ export function buildExpansion(stage,mode,box,sign){
     sign(entrance,'코인 노다지',0,3.1,-.4,'#ffe0a4',.66);
     if(mode==='race') return animateShops;
     const animatePeople=coastTownPeople(stage,sign);
-    for(let i=0;i<12;i++){
-      const x=91+i*3.2,z=125+Math.sin(i)*2;
-      orb(stage,x,.39,z,.60,.45,.52,i%3?0x5e9579:0x789b66);
-      for(let flower=0;flower<3;flower++){
-        orb(stage,x+Math.cos(flower*2)*.33,.66+flower*.035,z+Math.sin(flower*2)*.31,.115,.11,.115,i%2?0xedba87:0xe59aab);
-      }
-    }
     const animateSights=coastSights(stage,box,sign);
     return (time,player,talking)=>{
       animateShops(time,player);
