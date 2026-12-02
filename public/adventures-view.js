@@ -1,0 +1,246 @@
+import * as T from '/three.js';
+import {coastHeight,coastCrab,coastStops,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from '/world.js';
+const add=(parent,obj,x,y,z)=>{obj.position.set(x,y,z);parent.add(obj);return obj;};
+const group=(parent,x=0,y=0,z=0)=>add(parent,new T.Group(),x,y,z);
+const solid=(geometry,color,glow=0)=>new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.66,emissive:glow,emissiveIntensity:.45}));
+function ball(parent,x,y,z,w,h,d,color){
+  const mesh=add(parent,solid(new T.SphereGeometry(1,12,8),color),x,y,z);
+  mesh.scale.set(w,h,d);
+  return mesh;
+}
+function batch(parent,geometry,rows){
+  const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({color:0xffffff,roughness:.72}),rows.length);
+  const transform=new T.Object3D(),color=new T.Color();
+  rows.forEach(([x,y,z,w,h,d,c,angle=0],i)=>{
+    transform.position.set(x,y,z);transform.scale.set(w,h,d);transform.rotation.y=angle;
+    transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);mesh.setColorAt(i,color.setHex(c));
+  });
+  mesh.computeBoundingSphere();parent.add(mesh);return mesh;
+}
+export function eggModel(parent,index,size=1){
+  const kind=eggKinds[index],root=group(parent);
+  root.scale.setScalar(size*kind.scale);
+  ball(root,0,0,0,.43,.62,.41,kind.shell);
+  add(root,solid(new T.TorusGeometry(.409,.026,6,22),kind.mark,index>=6?kind.mark:0),0,.075,0).rotateX(Math.PI/2);
+  for(let i=0;i<6;i++){
+    const angle=i*Math.PI/3;
+    ball(root,Math.cos(angle)*.36,.22+Math.sin(i*2.4)*.08,Math.sin(angle)*.35,.06,.083,.06,kind.mark);
+  }
+  if(index>=4) add(root,solid(new T.OctahedronGeometry(.14),kind.mark,kind.mark),0,.69,0);
+  return root;
+}
+function makeCrab(stage,box,sign){
+  const root=group(stage,coastCrab.x,0,coastCrab.z);
+  ball(root,0,.35,0,.49,.25,.38,0xec795f);
+  ball(root,0,.45,0,.44,.20,.34,0xfa9c76);
+  const legs=[],claws=[];
+  for(const side of [-1,1]){
+    ball(root,side*.175,.65,.23,.062,.18,.063,0xcf5357);
+    ball(root,side*.175,.78,.25,.095,.104,.089,0xffe9c3);
+    ball(root,side*.175,.789,.316,.038,.052,.028,0x192439);
+    for(let i=0;i<4;i++){
+      const leg=group(root,side*.35,.36,.21-i*.15);
+      box(leg,side*.16,-.05,0,.36,.082,.10,0xe47468);
+      box(leg,side*.31,-.15,0,.105,.20,.11,0xd66563).rotation.z=side*.24;
+      legs.push([leg,side,i]);
+    }
+    const claw=group(root,side*.36,.36,.25);
+    box(claw,side*.14,0,.17,.19,.14,.36,0xdf625b);
+    ball(claw,side*.27,.07,.37,.22,.155,.21,0xffa486);
+    ball(claw,side*.21,.11,.53,.103,.103,.15,0xe06066);
+    ball(claw,side*.43,.11,.49,.096,.103,.136,0xc84c59);
+    claws.push([claw,side]);
+  }
+  sign(root,coastCrab.name,0,1.26,0,'#ffe5bc',.59);
+  return time=>{
+    for(const [joint,side,i] of legs) joint.rotation.y=side*Math.sin(time*.005+(i+side)*.9)*.19;
+    for(const [joint,side] of claws) joint.rotation.y=side*Math.sin(time*.0038)*.26;
+    root.rotation.y=Math.sin(time*.001)*.27;
+  };
+}
+export function coastSights(stage,box,sign){
+  const regions=[];
+  for(const [index,palette] of [[9,[0xf399a6,0xf9d38d,0xd5aee0]],[10,[0xb4b6e1,0xe4a6aa,0x85c3c4]],[11,[0xffbf91,0xbc9fc3,0xe0959b]]]){
+    const [x,z,title]=coastStops[index],y=coastHeight(x,z),root=group(stage);
+    const rail=[],flowers=[];
+    box(root,x,y+.10,z,13,.20,8,0xaa9079);
+    for(let i=0;i<7;i++){
+      rail.push([x-6+2*i,y+.44,z+4.45,.14,.88,.14,0xbeb1a5]);
+      if(i<6) rail.push([x-5+2*i,y+.75,z+4.45,2.08,.11,.14,0xc48f69]);
+      for(let j=0;j<4;j++) flowers.push([x-6+2*i+Math.cos(j*1.7)*.35,
+        coastHeight(x-6+2*i,z-4.2)+.37,z-4.2+Math.sin(i+j)*.44,.27,.25,.29,palette[j%3]]);
+    }
+    for(const side of [-1,1]){
+      rail.push([x+side*4.9,y+.46,z,2.4,.22,.72,0xa56950],[x+side*4.9,y+.24,z,.16,.49,.64,0x4c5964]);
+      rail.push([x+side*5.2,y+1.45,z-3.9,.13,2.9,.13,0x40545a],[x+side*5.2,y+2.8,z-3.9,.61,.35,.61,0xffdea4,Math.PI/4]);
+    }
+    batch(root,new T.BoxGeometry(),rail);batch(root,new T.IcosahedronGeometry(1,0),flowers);
+    sign(root,title,x,y+2.25,z-3.2,'#fff0cc',.68);
+    regions.push([root,x,z]);
+  }
+  for(const [x,z,tint] of [[124,148,0xffc8a1],[129,172,0xa9d4bc],[128,258,0xeaa6b9]]){
+    const root=group(stage),staves=[];
+    for(let i=0;i<8;i++) staves.push([x,.105,z+i*.43,6.7,.21,.37,0xab845f]);
+    batch(root,new T.BoxGeometry(),staves);
+    for(const side of [-1,1]){
+      box(root,x+side*2.35,1.2,z+1.36,.11,2.4,.11,0x9b7160);
+      add(root,solid(new T.ConeGeometry(1.3,.63,8),tint),x+side*2.35,2.55,z+1.36);
+    }
+    regions.push([root,x,z]);
+  }
+  const animate=makeCrab(stage,box,sign);
+  let last=-Infinity;
+  return (time,p)=>{
+    if(time-last>=260){
+      regions.forEach(([root,x,z])=>{root.visible=(p.x-x)**2+(p.z-z)**2<186**2;});last=time;
+    }
+    if(Math.hypot(p.x-coastCrab.x,p.z-coastCrab.z)<55) animate(time);
+  };
+}
+
+export function mineScene(stage,box,sign){
+  const walls=[],supports=[],rails=[];
+  for(let i=0;i<28;i++){
+    const z=36-i*2.7,offset=Math.sin(i*.7)*1.4;
+    for(const side of [-1,1]){
+      walls.push([side*(23.5+offset),2.2,z,3.15,5.8,2.5,i%2?0x504958:0x605268,i*.19]);
+      if(i%4===0){
+        const x=(9+offset)*side;
+        supports.push([x,2.1,z,.34,4.3,.46,0x826454],[x,3.89,z,1.89,.29,.41,0x8d6859,side*.19]);
+        add(stage,solid(new T.BoxGeometry(.34,.52,.34),0xffd897,0xb97737),x,2.92,z+.29);
+      }
+    }
+    if(i%3===0) walls.push([offset,5.88,z,7.5,1.72,2.2,0x50455b,i*.37]);
+    rails.push([0,.06,z,3.4,.12,.28,0x7a5d53]);
+  }
+  batch(stage,new T.DodecahedronGeometry(1),walls);
+  batch(stage,new T.BoxGeometry(),supports.concat(rails));
+  for(const x of [-.89,.89]) box(stage,x,.082,0,.11,.12,74,0xaea2a1);
+  box(stage,mineBench[0],.55,mineBench[1],3.2,1.1,1.45,0x997357);
+  box(stage,mineBench[0],1.13,mineBench[1],3.3,.19,1.52,0xd8a775);
+  sign(stage,'곡괭이 작업대',...([mineBench[0],2.7,mineBench[1]]),'#ffeacc',.74);
+  sign(stage,'솔라 만으로',0,2.85,35.8,'#fff2d4',.67);
+  sign(stage,'심층 광맥',0,3.6,-33,'#d7bcff',.77);
+  const models=mineOres.map(([x,z])=>{
+    const root=group(stage,x,0,z),colors=[];
+    const rock=add(root,solid(new T.CylinderGeometry(.93,1.2,.30,9),0x574a62),0,.14,0);
+    const gem=group(root);
+    const crystals=Array.from({length:8},(_,i)=>[Math.cos(i*2.4)*.56,.6+(i%3)*.155,Math.sin(i*2.4)*.56,
+      .29+(i%3)*.07,.71+(i%3)*.12,.25+(i%3)*.048,0xe7f6ff,i*.73]);
+    const cluster=batch(gem,new T.OctahedronGeometry(1),crystals);
+    colors.push(cluster.material);
+    gem.visible=false;
+    return {root,gem,colors,tier:-1,rock};
+  });
+  return (time,p)=>{
+    for(const ore of p.oreNodes??[]){
+      const model=models[ore.slot];
+      model.gem.visible=ore.hp>0;
+      if(model.tier!==ore.tier){
+        const tier=oreTiers[ore.tier];
+        model.gem.scale.setScalar(tier.scale);
+        for(const mat of model.colors){mat.color.setHex(tier.color);mat.emissive.setHex(tier.color);mat.emissiveIntensity=.06+.07*ore.tier;}
+        model.tier=ore.tier;
+      }
+      model.gem.rotation.y=p.pickHit===ore.slot&&time-p.lastPick<290?Math.sin((time-p.lastPick)*.04)*.13:0;
+    }
+  };
+}
+
+export function eggScene(stage,box,sign){
+  const pedestals=eggSites.map(([x,z],i)=>{
+    const root=group(stage,x,0,z),kind=eggKinds[i];
+    add(root,solid(new T.CylinderGeometry(.95*kind.scale,1.23*kind.scale,.35,12),0x6a668b),0,.22,0);
+    add(root,solid(new T.TorusGeometry(.86*kind.scale,.08,7,24),kind.mark),0,.426,0).rotateX(Math.PI/2);
+    const model=eggModel(root,i);
+    sign(root,kind.tier+' 알',0,2.35,0,'#fff3da',.52);
+    return model;
+  });
+  const hatch=group(stage,eggNest[0],0,eggNest[1]);
+  box(hatch,0,.38,0,5.6,.74,3.6,0x727c9d);
+  add(hatch,solid(new T.TorusGeometry(1.46,.15,11,28),0xffd484,0xdd974e),0,1.06,0).rotateX(Math.PI/2);
+  sign(hatch,'달빛 보육소',0,2.74,0,'#ffedc4',.7);
+  const hatchlings=eggKinds.map((k,i)=>{
+    const animal=group(hatch,(i-3.5)*.60,.78,1.35);
+    ball(animal,0,.17,0,.18,.15,.21,k.shell);
+    ball(animal,0,.32,.12,.13,.14,.13,k.shell);
+    ball(animal,0,.25,.227,.08,.062,.063,k.mark);
+    for(const side of [-1,1]) ball(animal,side*.055,.341,.219,.024,.027,.018,0x263246);
+    return animal;
+  });
+  const nestEgg=eggKinds.map((_,i)=>eggModel(hatch,i,.62));
+  const details=Array.from({length:55},(_,i)=>[
+    (i%2?1:-1)*(19+Math.sin(i*3.4)*1.3),.57+Math.cos(i)*.24,-25+(i%28)*1.86,
+    .52+(i%3)*.27,1.15+(i%6)*.16,.42+(i%5)*.17,i%2?0x685c83:0x617d92,i*.5
+  ]);
+  batch(stage,new T.DodecahedronGeometry(1),details);
+  const watchers=eggWatchers.map((_,i)=>{
+    const bird=group(stage),tint=i<2?0x74bdba:i<4?0xbc8ade:0xd98d78;
+    ball(bird,0,.48,0,.58,.35,.62,tint);
+    ball(bird,0,.77,.33,.31,.26,.32,0x43506e);
+    box(bird,0,.79,.625,.46,.076,.09,0xffaa88);
+    const wings=[-1,1].map(side=>{
+      const wing=group(bird,side*.38,.54,0);
+      ball(wing,side*.40,0,0,.54,.09,.32,tint);
+      return wing;
+    });
+    return {bird,wings};
+  });
+  const drops=Array.from({length:10},()=>add(stage,solid(new T.SphereGeometry(.43,12,9),0xffa57d),0,0,0));
+  return (time,p)=>{
+    pedestals.forEach((model,i)=>{
+      model.visible=p.eggCarry!==i&&p.eggHatch?.slot!==i&&!(p.mask&(1<<i));
+      model.position.y=.99+Math.sin(time*.0025+i)*.115;
+      model.rotation.y=time*.0005+i;
+    });
+    hatchlings.forEach((model,i)=>{model.visible=!!(p.egg_collection&(1<<i));model.rotation.y=.14*Math.sin(time*.003+i);});
+    nestEgg.forEach((model,i)=>{
+      model.visible=p.eggHatch?.slot===i;
+      if(model.visible){model.position.y=1.33;model.rotation.z=Math.sin(time*.015)*.12;}
+    });
+    watchers.forEach(({bird,wings},i)=>{
+      const seconds=time/1000;
+      const [x,z]=eggWatcherPosition(i,seconds),[nx,nz]=eggWatcherPosition(i,seconds+.11);
+      bird.position.set(x,.55+Math.sin(time*.006+i)*.21,z);
+      bird.rotation.y=Math.atan2(nx-x,nz-z);
+      wings.forEach((wing,i)=>{wing.rotation.z=(i===0?-1:1)*.23*Math.sin(time*.012);});
+    });
+    drops.forEach((model,i)=>{
+      const drop=p.eggDrops?.[i];
+      model.visible=!!drop;
+      if(drop){model.position.set(drop.x,.49,drop.z);model.scale.y=1.5;model.material.color.setHex(eggKinds[drop.slot].shell);}
+    });
+  };
+}
+
+export function bindNpcVoice(toggle){
+  const speech=window.speechSynthesis;
+  let enabled=localStorage.getItem('orbit-npc-voice')!=='off',unlocked=false;
+  let current;
+  const label=()=>{toggle.textContent=enabled?'NPC 음성 켜짐':'NPC 음성 꺼짐';toggle.setAttribute('aria-pressed',String(enabled));};
+  const unlock=()=>{unlocked=true;speech?.getVoices();};
+  addEventListener('pointerdown',unlock,{once:true});
+  addEventListener('keydown',unlock,{once:true});
+  toggle.disabled=!speech;
+  toggle.onclick=()=>{
+    enabled=!enabled;localStorage.setItem('orbit-npc-voice',enabled?'on':'off');
+    if(!enabled) speech?.cancel();
+    label();
+  };
+  label();
+  return {
+    unlock,
+    play(speaker,line){
+      if(!enabled||!unlocked||!speech||document.hidden) return;
+      speech.cancel();
+      current=new SpeechSynthesisUtterance(line);
+      current.lang='ko-KR';
+      const voice=speech.getVoices().find(item=>/^ko\b/i.test(item.lang));
+      if(voice) current.voice=voice;
+      current.pitch=speaker.includes('꽃게')?1.24:.95;
+      current.rate=.98;
+      speech.speak(current);
+    },
+    stop(){if(current) speech?.cancel();current=undefined;}
+  };
+}

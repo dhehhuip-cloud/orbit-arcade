@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orbit Arcade</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/orbit-icon.svg"><meta name="theme-color" content="#17253a"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header class="top"><button class="brand" id="home"><span>◈</span> ORBIT <b>ARCADE</b></button>
+<input id="name" type="hidden"><div class="top-actions"><div id="credits">◈ 0</div><button id="garage-open">차고</button><button data-expansion="friend" data-friends-indicator>친구</button><button id="party-open">친구 파티</button><button id="wardrobe-open">의상실</button><button id="journal-open">탐험 일지</button><button id="updates-open">업데이트 기록</button><button data-expansion="settings">설정</button><button id="account-open">로그인</button></div></header>
+<main>
+<section id="catalog">
+<div class="hero new-hub">
+  <div><p class="eyebrow">ORBIT ARCADE</p><h1>오늘은 어디로 갈까?</h1><p>해안의 골목을 산책하고, 친구와 새로운 게임에 도전하세요.</p>
+    <div class="hub-actions"><button class="hero-primary" data-feature-game="coast">솔라 만 둘러보기</button><button data-expansion="install">설치하기</button></div>
+  </div>
+  <div class="orbit-art" aria-hidden="true"><i></i><b></b></div>
+</div>
+<div class="hub-actions hub-utilities"><button data-expansion="shop">펫과 텔레포터</button><button data-expansion="feedback">플레이 후기</button></div>
+<div class="section-heading"><h2>게임 둘러보기</h2><input id="search" type="search" placeholder="게임 검색" aria-label="게임 검색"></div>
+<div class="games">
+<button data-game="coast" class="game coast"><span class="cover"><i></i><i></i><i></i><em>☀</em></span><span class="game-label"><b>솔라 만</b><small>해안 도시 관광</small></span></button>
+<button data-game="arena" class="game pulse"><span class="cover"><i></i><i></i><i></i><em>◌</em></span><span class="game-label"><b>펄스 아레나</b><small>친구 대전 · 봇 훈련</small></span></button>
+<button data-game="egg" class="game violet"><span class="cover"><i></i><i></i><i></i><em>◒</em></span><span class="game-label"><b>달빛 알 구조대</b><small>순찰을 피해 알 옮기기</small></span></button>
+<button data-game="mine" class="game gold"><span class="cover"><i></i><i></i><i></i><em>◆</em></span><span class="game-label"><b>코인 노다지</b><small>코인석 7등급 · 곡괭이 강화</small></span></button>
+<button data-game="race" class="game gold"><span class="cover"><i></i><i></i><i></i><em>⚑</em></span><span class="game-label"><b>해안 레이스</b><small>체크포인트 경주</small></span></button>
+<button data-game="house" class="game coral"><span class="cover"><i></i><i></i><i></i><em>⌂</em></span><span class="game-label"><b>오빗 하우스</b><small>내 집 · 친구 초대</small></span></button>
+<button data-game="metro" class="game aurora"><span class="cover"><i></i><i></i><i></i><em>▣</em></span><span class="game-label"><b>지하철 막차</b><small>대형 지하철 탐험</small></span></button>
+<button data-game="explore" class="game aurora"><span class="cover"><i></i><i></i><i></i><em>✧</em></span><span class="game-label"><b>오로라 전초기지</b><small>3D 탐험</small></span></button>
+<button data-game="jump" class="game violet"><span class="cover"><i></i><i></i><i></i><em>✦</em></span><span class="game-label"><b>스카이 점프</b><small>장애물 코스</small></span></button>
+<button data-game="coins" class="game gold"><span class="cover"><i></i><i></i><i></i><em>◈</em></span><span class="game-label"><b>코인 러시</b><small>수집</small></span></button>
+<button data-game="lava" class="game coral"><span class="cover"><i></i><i></i><i></i><em>▲</em></span><span class="game-label"><b>용암 탈출</b><small>타임어택</small></span></button>
+</div><p id="no-results" hidden>검색 결과가 없어요.</p>
+<section id="recent" hidden><h2>최근 플레이</h2><button id="recent-game"></button></section>
+</section>
+<section id="wardrobe-screen" hidden>
+<div class="section-heading"><h1>의상실</h1><button id="wardrobe-close">허브로</button></div>
+<div class="wardrobe-layout">
+  <div class="preview"><div id="avatar-preview" aria-label="회전 가능한 아바타 미리보기"></div><div class="preview-controls"><button id="rotate-left" aria-label="왼쪽으로 회전">↶</button><span id="preview-name">아바타</span><button id="rotate-right" aria-label="오른쪽으로 회전">↷</button></div></div>
+  <section class="shop"><div class="section-heading"><h2>아바타 상점</h2><span id="equipped"></span></div><p>의상 이름을 눌러 미리 볼 수 있어요.</p><div id="shop-items"></div><p id="shop-status" role="status"></p></section>
+</div>
+</section>
+<section class="world" aria-label="3D 게임" hidden>
+<pre id="motion-diagnostics" aria-label="이동 진단" hidden></pre><div id="viewport" aria-label="드래그해서 둘러보기" tabindex="-1"></div><div id="bubbles" aria-hidden="true"></div><div class="world-overlays"><div id="coast-guide" hidden><strong id="coast-district"></strong><span id="coast-route"></span><canvas id="coast-map" width="154" height="134" aria-label="관광 지도"></canvas><select id="coast-destination" aria-label="관광 목적지"></select><span id="coast-distance"></span><button id="coast-trail" type="button" aria-pressed="false">추천 코스</button></div><div id="explore-map" hidden></div><details id="players-toggle"><summary>플레이어</summary></details></div><div id="crosshair" aria-hidden="true" hidden>+</div>
+<div class="hud"><p id="network-status" role="status" hidden>연결 복구 중…</p><h1 id="title"></h1><p id="objective"></p><p id="lock-status" role="status"></p><p id="case-notes"></p><p id="experience-notice" role="status"></p><p id="town-speech" role="status" hidden></p>
+<div id="experience-actions"><span id="coast-clock" hidden></span><button id="game-party">친구 파티</button><button id="game-garage" hidden>차고</button><button id="game-equipment" data-expansion="shop" hidden>펫·텔레포터</button><button id="game-journal">탐험 일지</button><button id="fish-book" hidden>낚시 도감</button><button id="house-options" hidden>집 관리</button><button id="npc-voice" type="button" hidden>NPC 음성</button><button id="coast-audio" type="button" hidden>환경음 켜짐</button><button id="gestures-open" type="button" hidden>친구 제스처</button><button id="photo-open">사진 [P]</button></div>
+<div id="world-interactions"><button id="egg-drop" type="button" hidden>알 내려놓기 [G]</button><button id="egg-gear" type="button" data-expansion="eggGear" hidden>보육소</button><button id="expansion-interact" type="button" hidden>상호작용</button><button id="experience-interact" hidden>살펴보기 [E]</button><button id="fish-cast" hidden>낚시 [F]</button><button id="firework-launch" hidden>불꽃놀이</button><button id="cafe-open" type="button" hidden>메뉴 주문</button><button id="bench-action" type="button" hidden>앉기 [E]</button><button id="signal-left" type="button" hidden>좌측 깜빡이 [Q]</button><button id="signal-right" type="button" hidden>우측 깜빡이 [R]</button><button id="ride-exit" type="button" hidden>내리기 [X]</button><span id="experience-hint"></span></div></div>
+<div id="arena-controls" hidden><span id="pulse-ammo"></span><div class="pulse-loadout" role="group" aria-label="장비"><button data-pulse-slot="0" type="button">1 · 펄스</button><button data-pulse-slot="1" type="button">2 · 볼트</button><button data-pulse-slot="2" type="button">3 · 패들</button><button data-pulse-slot="3" type="button">4 · 방패</button></div><button id="pulse-fire" type="button">발사</button><button id="pulse-reload" type="button">충전 [R]</button><button data-expansion="pulse" type="button">매치 선택</button></div>
+<div id="touch" role="group" aria-label="터치 이동 조작">
+  <div class="dpad">
+    <button type="button" data-key="ArrowUp" aria-label="전진"></button>
+    <button type="button" data-key="ArrowLeft" aria-label="왼쪽"></button>
+    <button type="button" data-key="ArrowDown" aria-label="후진"></button>
+    <button type="button" data-key="ArrowRight" aria-label="오른쪽"></button>
+  </div>
+  <button type="button" data-key="Space" aria-label="점프"></button>
+</div>
+<div class="play-toolbar"><div class="controls"><span>WASD / 방향키 이동</span><span>Space 점프 · 드래그로 회전 · 휠로 시야 조절</span><button id="view-toggle" title="V로 전환">3인칭 [V]</button><button id="shift-lock" type="button" aria-pressed="false">쉬프트락 [C]</button><button id="portal" hidden>포털 입장</button><button id="hub">허브로</button></div>
+<section class="chat" aria-label="게임 채팅" hidden><button id="chat-toggle" aria-expanded="false" aria-controls="chat-body">채팅 [Enter]</button><div id="chat-body" hidden><div id="messages" role="log"></div><form id="chat"><input aria-label="메시지" maxlength="100" placeholder="메시지 입력"><button>보내기</button></form></div></section></div>
+<div id="photo-bar" hidden><span id="photo-help">WASD 이동 · Space/Shift 높이 · 드래그로 회전 · 휠로 시야 조절</span><button id="photo-save">PNG 준비</button><a id="photo-download" download hidden>PNG 다운로드</a><span id="photo-status" role="status"></span><button id="photo-close">사진 모드 종료 [P]</button></div>
+<div id="finish" hidden><strong>게임 클리어!</strong><p id="finish-note">코인 25개 획득</p><p id="race-best" hidden></p><div id="race-split-results" hidden></div><ol id="race-results" hidden></ol><button id="retry">다시 하기</button></div>
+</section>
+<aside><div class="connection" id="connection">서버 접속 중</div><div class="social"><nav aria-label="플레이어 메뉴"><button data-panel="room" class="active">플레이어</button><button data-panel="friends" data-friends-indicator>친구</button><button data-expansion="friend">찾기</button><button data-panel="rank">랭킹</button></nav><div id="panel"></div></div>
+
+<p id="notice" role="status"></p></aside>
+</main>
+<dialog id="details"><button id="close-details" aria-label="닫기">×</button><div id="detail-art"></div><div class="detail-body"><h2 id="detail-title"></h2><p id="detail-copy"></p><p class="award" id="award">◈ 클리어 보상 25코인</p><button id="play">플레이</button></div></dialog>
+<dialog id="extras-dialog" aria-labelledby="extras-title"><div class="detail-body"><button id="extras-close" type="button" aria-label="닫기">×</button><h2 id="extras-title"></h2><div id="extras-content"></div><p id="extras-status" role="status"></p></div></dialog>
+<dialog id="expansion-dialog" aria-labelledby="expansion-title"><div class="detail-body"><button id="expansion-close" type="button" aria-label="닫기">×</button><h2 id="expansion-title"></h2><div id="expansion-content"></div><p id="expansion-status" role="status"></p></div></dialog>
+<dialog id="updates-dialog" aria-labelledby="updates-title"><div class="detail-body">
+<button id="updates-close" type="button" aria-label="닫기">×</button>
+<h2 id="updates-title">업데이트 기록</h2><div id="updates-list"></div>
+</div></dialog>
+<dialog id="account-dialog" aria-labelledby="account-title">
+<div class="detail-body">
+<button id="account-close" type="button" aria-label="닫기">×</button>
+<h2 id="account-title">로그인</h2>
+<form id="account-form">
+<label>아이디<input name="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" autocomplete="username" placeholder="영문·숫자·밑줄 3~24자"></label>
+<label>비밀번호<input name="password" required type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="8자 이상"></label>
+<button id="account-submit">로그인</button>
+</form>
+<button id="account-switch" type="button">회원가입</button>
+<button id="account-logout" type="button" hidden>로그아웃</button>
+<p id="account-status" role="status"></p>
+</div></dialog>
+<script src="/transport.js"></script><script type="module" src="/client.js"></script>
+</body></html>

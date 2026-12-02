@@ -1,0 +1,37 @@
+name: Deploy Orbit Arcade
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-arcade-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Configure destination
+        run: node scripts/configure-cloudflare.mjs
+        env:
+          ORBIT_D1_DATABASE_ID: ${{ vars.ORBIT_D1_DATABASE_ID }}
+          ORBIT_D1_DATABASE_NAME: ${{ vars.ORBIT_D1_DATABASE_NAME }}
+          ORBIT_WORKER_NAME: ${{ vars.ORBIT_WORKER_NAME }}
+      - name: Apply D1 migrations and deploy
+        run: |
+          npx --no-install wrangler d1 migrations apply DB --remote --config .wrangler.orbit.json
+          npx --no-install wrangler deploy --config .wrangler.orbit.json
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+.wrangler.orbit.json
+.dev.vars*
+.env
+.env.*
+*.sqlite*
+*.sql.gz
+backups/

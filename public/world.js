@@ -1,0 +1,414 @@
+export const games = {
+  race:{title:'솔라 만 해안 레이스',color:0xffb155,spawn:[96,0,124]},
+  house:{title:'오빗 하우스',color:0xe9ac83,spawn:[0,0,8]},
+  metro:{title:'지하철 막차',color:0x6abfde,spawn:[0,0,127]},
+  mine:{title:'코인 노다지',color:0xffbd63,spawn:[0,0,30]},
+  egg:{title:'달빛 알 구조대',color:0xb4a0ff,spawn:[0,0,18]},
+  arena:{title:'펄스 아레나',color:0x52ebe9,spawn:[0,0,20]},
+  coast: {title:'솔라 만',color:0x72c6e5,spawn:[95,0,112]},
+  explore: {title:'오로라 전초기지', color:0x53d9bd, spawn:[0,0,47]},
+  hub: {title:'오빗 광장', color:0x8298f0, spawn:[0,0,9]},
+  jump: {title:'스카이 점프', color:0x9e82f3, spawn:[0,0,10]},
+  coins: {title:'코인 러시', color:0xf6bf53, spawn:[0,0,7]},
+  lava: {title:'용암 탈출', color:0xf17062, spawn:[0,0,8]}
+};
+export const clearModes=['race','metro','explore','jump','coins','lava','egg'];
+export const portals = [
+  {id:'jump',x:-8,z:-5}, {id:'coins',x:0,z:-8}, {id:'lava',x:8,z:-5}
+];
+export const maps = {
+  explore: [[0,0,0,144,126,0x233d49]],
+  mine:[[0,0,0,49,76,0x413849]],
+  egg:[[0,0,0,45,55,0x2c3852]],
+  arena:[[0,0,0,40,48,0x1d3545]],
+  hub: [[0,0,0,27,26,0x394670]],
+  jump: [[0,0,9,7,6,0x6652ad],[-2,.6,3,3.4,3.2,0x8463d7],[1.7,1.2,-1.5,3.5,3.5,0x9a77ec],[-1.9,1.8,-6,3.6,3.6,0xaa81fa],[1,2.4,-11,4.2,3.5,0xa18be6],[4,3,-16,3.05,3,0xb597f1],[0,3.55,-21.5,4.3,3.1,0xbd9cff]],
+  coins: [[0,0,0,22,20,0x705348]],
+  lava: [[0,0,8,7,5,0x853e50],[-3,.5,2,4,4,0xa64b55],[2,1,-2,4,4,0xb44e56],[-1,1.5,-7,4,4,0xc7645e],[2,2,-12,3.7,3.15,0xce7769],[-1.4,2.6,-17.3,3.25,2.8,0xd8816c],[2.4,3.15,-22.6,4.1,3.2,0xe68567]]
+};
+export const coastStops=[
+  [95,112,'선착장 광장'], [214,112,'솔라 피어'], [60,-46,'마리나 지구'],
+  [-111,48,'팜 애비뉴'],[-165,-114,'시내 전망대'],
+  [-287,-237,'노을 공원'],[100,-292,'등대 곶'],[126,272,'서프 비치'], [138,95,'해변 카페'],[113,123,'꽃빛 산책길'],
+  [89,-248,'등대 바람길'],[-248,-204,'황혼 전망대']
+];
+export const coastShore=z=>163+27*Math.cos(z*.013)+16*Math.sin(z*.026);
+export function coastHeight(x,z) {
+  const hill=Math.max(0,Math.min(1,(-x-150)/210));
+  return hill*hill*(9+10*Math.sin(z*.013)**2+16*Math.exp(-(((z+205)/115)**2)));
+}
+export const coastBuildings=[];
+for(let column=0;column<9;column++) {
+  for(let row=0;row<13;row++) {
+    if((column*13+row*11)%9===0||row===6||row>=11) continue;
+    const x=-180+column*31,z=-180+row*31;
+    const downtown=Math.max(0,1-Math.hypot(x+70,z+65)/140);
+    coastBuildings.push([x,z,13+(row*7+column*3)%8,7+(column*13+row*17)%14+downtown*45,14+(row*3+column*7)%7]);
+  }
+}
+export const coastPier=(x,z)=>x>=124&&x<=230&&Math.abs(z-112)<=6.8;
+const buildingsByPlot=new Map(coastBuildings.map(building=>{
+  const [x,z]=building;
+  return [x+','+z,building];
+}));
+export const cafe={x:138,z:95,counter:[136,92]};
+export const cafeWalls=[
+  [-5.8,0,.24,9,3.4], [0,-4.5,11.6,.24,3.4],
+  [-3.6,4.5,4.4,.24,3.4], [3.6,4.5,4.4,.24,3.4],
+  [5.8,-3.06,.24,2.88,3.4], [5.8,3.06,.24,2.88,3.4],
+  [-2,-2.4,4,.85,1.05]
+];
+export const cafeMenu=[
+  {name:'솔라 레모네이드',price:12}, {name:'바다 소금 라테',price:18}, {name:'노을 아이스티',price:15}
+];
+export const coastBenches=[
+  [148,92,Math.PI/2,'카페 테라스'],[148,98,Math.PI/2,'카페 테라스'],
+  [130,120,Math.PI/2,'선착장 산책로'],[142,146,Math.PI/2,'해안 산책로'],
+  [98,-285,Math.PI/2,'등대 전망'],[-280,-229,.8,'노을 공원 전망'],[129,271,Math.PI/2,'서프 비치']
+];
+export const coastSeats=coastBenches.flatMap(([x,z,heading,label],bench)=>
+  [-.58,.58].map((offset,side)=>{
+    const sx=x+Math.cos(heading)*offset,sz=z-Math.sin(heading)*offset;
+    return {id:bench*2+side,x:sx,z:sz,y:coastHeight(sx,sz),heading,label};
+  })
+);
+export const onCoastFoot=p=>p.mode==='coast'&&p.ground&&!p.ride&&!p.passenger&&!p.secretArea;
+export const atCafeCounter=p=>onCoastFoot(p)&&!p.sitting&&Math.abs(p.x-cafe.x)<5.5&&
+  Math.abs(p.z-cafe.z)<4.2&&near(p,...cafe.counter,3.3);
+export function coastSolid(x,y,z,radius=.34){
+  if(townShops.some(shop=>Math.abs(x-shop.x)<3.8+radius&&Math.abs(z-shop.z)<2.85+radius&&y<4.8)) return true;
+  if(Math.abs(x-82)<4+radius&&Math.abs(z-103)<4+radius&&y<6) return true;
+  if(Math.abs(x-cafe.x)<7&&Math.abs(z-cafe.z)<6&&
+      cafeWalls.some(([dx,dz,w,d,h])=>y<h&&Math.abs(x-cafe.x-dx)<w/2+radius&&Math.abs(z-cafe.z-dz)<d/2+radius)) return true;
+  if(Math.abs(x-cafe.x)<6&&Math.abs(z-cafe.z)<5&&Math.abs(y-3.45)<.14+radius) return true;
+  const bx=-180+Math.round((x+180)/31)*31;
+  const bz=-180+Math.round((z+180)/31)*31;
+  const building=buildingsByPlot.get(bx+','+bz);
+  if(!building) return false;
+  const [,,w,h,d]=building;
+  return Math.abs(x-bx)<w/2+radius&&Math.abs(z-bz)<d/2+radius&&y<coastHeight(bx,bz)+h;
+}
+export const beacons=[
+  [-44,38,'착륙장'],[41,39,'수정 숲'],[-42,-9,'송신 기지'],
+  [42,-14,'폐허'],[0,-43,'관측소'],[0,5,'중앙 광장'],[-61,-42,'서쪽 설비'],[61,18,'빛의 능선']
+];
+export const outpostBuildings=[
+  [-48,-24,13,8,12],[-24,-25,8,5,10],[-45,7,9,5,10],
+  [-56,26,8,4,9],[43,-31,13,6,12],[56,-12,8,8,10],
+  [26,-12,8,4,12],[-13,-48,8,5,9],[13,-48,8,5,9],
+  [-17,30,6,4,9],[17,30,6,4,9]
+];
+export const tokens = Array.from({length:16},(_,i)=>[
+  Math.cos(i*Math.PI/8)*(i%2?5:8), Math.sin(i*Math.PI/8)*(i%2?5:8)
+]);
+export const finishes = {jump:[0,3.55,-21.5],lava:[2.4,3.15,-22.6]};
+const onPlatform = (p,[x,,z,w,d]) => Math.abs(p.x-x)<=w/2+.16 && Math.abs(p.z-z)<=d/2+.16;
+
+export function spawn(p, mode=p.mode) {
+  const [x,y,z]=games[mode].spawn;
+  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null});
+}
+
+function stepOnGround(p,dt,floor,canJump=true){
+  if(p.ground&&p.input.jump&&canJump){
+    p.vy=8.8;
+    p.ground=false;
+  }
+  if(!p.ground){
+    p.y+=p.vy*dt-8*dt*dt;
+    p.vy-=16*dt;
+  }
+  if(p.ground||(p.vy<=0&&p.y<=floor)){
+    p.y=floor;
+    p.ground=true;
+    p.vy=0;
+  }
+}
+export function step(p,dt,now) {
+  const ground=p.ground;
+  const driving=p.ride===4&&dt>0;
+  const x=p.x,z=p.z;
+  const result=stepMovement(p,dt,now);
+  if(!ground&&p.ground) p.landedAt=now;
+  if(driving){
+    const speed=Math.min(36,Math.hypot(p.x-x,p.z-z)/dt);
+    if((p.driveSpeed??0)>6&&speed<3) p.brakeAt=now;
+    p.driveSpeed=speed;
+  }
+  return result;
+}
+function stepMovement(p,dt,now) {
+  if(p.won||(p.mode==='race'&&now<p.started)||(p.mode==='arena'&&p.arena&&(p.arena.hp===0||p.arena.phase==='prepare'||p.arena.phase==='round-over'))) return null;
+  if(p.passenger||p.sitting) return null;
+  const pace=p.mode==='race'?(vehicles[p.ride-1]?.speed??13):
+    p.mode==='coast'?(vehicles[p.ride-1]?.speed??13):p.mode==='metro'?11:p.mode==='explore'?10:p.mode==='arena'?8.4:7.4;
+  const speed=p.mode==='egg'&&p.eggCarry>=0?pace*Math.min(.98,(eggKinds[p.eggCarry]?.weight??.8)+.045*((p.hatch_rig??1)-1)):pace;
+  const length=Math.max(1,Math.hypot(p.input.x,p.input.z));
+  const nextX=p.x+p.input.x*speed*dt/length;
+  const nextZ=p.z+p.input.z*speed*dt/length;
+  if(Math.hypot(p.input.x,p.input.z)>.03) p.heading=Math.atan2(p.input.x,p.input.z);
+  if(p.secretArea){
+    const [x,y,z]=secrets[p.secretArea-1].exit;
+    p.x=Math.max(x-2.9,Math.min(x+2.9,nextX));
+    p.z=Math.max(z-2.9,Math.min(z+2.9,nextZ));
+    p.y=y;
+    return null;
+  }
+  if(p.mode==='arena'||p.mode==='egg'||p.mode==='mine'){
+    const w=p.mode==='mine'?23.8:p.mode==='egg'?21.9:19.5,d=p.mode==='mine'?37.2:p.mode==='egg'?26.8:23.2;
+    const x=Math.max(-w,Math.min(w,nextX)),z=Math.max(-d,Math.min(d,nextZ));
+    if(p.mode!=='arena'||!arenaWalls.some(rect=>entersProp(rect,p,x,p.z))) p.x=x;
+    if(p.mode!=='arena'||!arenaWalls.some(rect=>entersProp(rect,p,p.x,z))) p.z=z;
+    stepOnGround(p,dt,0);
+    return null;
+  }
+  if(p.mode==='metro'||p.mode==='house'){
+    const w=p.mode==='metro'?70:12,d=p.mode==='metro'?138:10;
+    const x=Math.max(-w,Math.min(w,nextX)),z=Math.max(-d,Math.min(d,nextZ));
+    const solid=p.mode==='metro'?metroSolids:houseSolids;
+    if(!solid.some(rect=>entersProp(rect,p,x,p.z))) p.x=x;
+    if(!solid.some(rect=>entersProp(rect,p,p.x,z))) p.z=z;
+    stepOnGround(p,dt,0);
+    return null;
+  }
+  if(p.mode==='coast'||p.mode==='race') {
+    const clear=(x,z)=>Math.abs(z)<378&&x>-395&&(x<coastShore(z)-4||coastPier(x,z))&&!coastSolid(x,p.y,z);
+    if(clear(nextX,p.z)) p.x=nextX;
+    if(clear(p.x,nextZ)) p.z=nextZ;
+    stepOnGround(p,dt,coastHeight(p.x,p.z),!p.ride&&p.mode!=='race');
+    if(p.mode==='race'&&now>=p.started){
+      const gate=raceRoute[p.raceIndex];
+      if(gate&&near(p,...gate,6)){
+        p.raceIndex++;
+        p.raceSplits??=[];
+        p.raceSplits.push(Math.max(1,now-p.started));
+        if(p.raceIndex===raceRoute.length){
+          p.finishMs=p.raceSplits.at(-1);
+          return 'win';
+        }
+      }
+    }
+    return null;
+  }
+  if(p.mode==='explore') {
+    const clear=(x,z)=>Math.abs(x)<71.5&&Math.abs(z)<62.5&&
+      !outpostBuildings.some(([bx,bz,w,h,d])=>p.y<h&&Math.abs(x-bx)<w/2+.33&&Math.abs(z-bz)<d/2+.33);
+    if(clear(nextX,p.z)) p.x=nextX;
+    if(clear(p.x,nextZ)) p.z=nextZ;
+  } else {
+    p.x=nextX;
+    p.z=nextZ;
+  }
+  const platforms=maps[p.mode].filter(b=>onPlatform(p,b));
+  if(p.ground && p.input.jump) {
+    p.vy=8.8;
+    p.ground=false;
+  }
+  if(!platforms.some(b=>Math.abs(b[1]-p.y)<.01)) p.ground=false;
+  if(!p.ground) {
+    p.vy-=16*dt;
+    const next=p.y+p.vy*dt;
+    const floor=platforms.filter(b=>b[1]<=p.y+.04 && b[1]>=next).sort((a,b)=>b[1]-a[1])[0];
+    if(p.vy<=0 && floor) {
+      p.y=floor[1];
+      p.vy=0;
+      p.ground=true;
+    } else p.y=next;
+  }
+  if(p.y<(p.mode==='lava'?-1.8:-5) || (p.mode==='lava' && now-p.started>=lavaLimit)) return 'retry';
+  if(p.mode==='coins' && p.y<1.5) {
+    tokens.forEach(([x,z],i)=>{ if(Math.hypot(p.x-x,p.z-z)<.85) p.mask|=1<<i; });
+    if(p.mask===(1<<tokens.length)-1) return 'win';
+  }
+  if(p.mode==='explore'&&p.y<2) {
+    beacons.forEach(([x,z],i)=>{if(Math.hypot(p.x-x,p.z-z)<2.6) p.mask|=1<<i;});
+    if(p.mask===(1<<beacons.length)-1) return 'win';
+  }
+  const goal=finishes[p.mode];
+  if(goal && p.ground && Math.abs(p.y-goal[1])<.05 && Math.hypot(p.x-goal[0],p.z-goal[2])<1.4) return 'win';
+  return null;
+}
+
+export const wardrobe=[
+  {name:'오빗 바이올렛',cost:0,color:0xa793ff},
+  {name:'민트 재킷',cost:45,color:0x68dfc0},
+  {name:'선셋 재킷',cost:90,color:0xffbd70},
+  {name:'네온 핑크',cost:135,color:0xff8dae},
+  {name:'우주 헬멧',cost:185,color:0x69baff},
+  {name:'골드 크라운',cost:280,color:0xffd057}
+];
+
+export const vehicles=[
+  {name:'시티 크루저',price:45,speed:17,color:0x68c6a8},
+  {name:'트레일 바이크',price:85,speed:21,color:0xf5ae57},
+  {name:'로드 스프린트',price:130,speed:26,color:0x9b8dff},
+  {name:'솔라 GT',price:225,speed:36,color:0xef6657}
+];
+export const fishSpecies=[
+  {name:'은빛 전갱이',reward:4,color:0xa2d8e3},
+  {name:'산호 복어',reward:6,color:0xfbb76d},
+  {name:'푸른 능성어',reward:9,color:0x84b9ff},
+  {name:'황금 만새기',reward:16,color:0xf8d86a}
+];
+export const raceRoute=[[96,112],[96,6],[-6,6],[-6,-102],[96,-102],[96,-10],[96,112]];
+export const metroClues=[
+  [-41,82,'중앙 매표소'],[42,4,'환승 통로'],[-43,-68,'종점 안내판']
+];
+export const metroGates=[[-52,-129],[0,-129],[52,-129]];
+export const metroLines=['청록선','자주선','황금선'];
+export const metroTerminals=['별빛항','노을공원','오로라광장'];
+export const metroCorrect=started=>Math.floor(started/1000)%3;
+export const secrets=[
+  {name:'등대 전망대',x:102,z:-292,exit:[110,24.6,-292]},
+  {name:'물빛 동굴',x:127,z:317,exit:[139,0,327]},
+  {name:'옥상 정원',x:-131,z:-57,exit:[-118,coastBuildings.find(([x,z])=>x===-118&&z===-56)[3]+.1,-56]}
+];
+export const near=(p,x,z,radius)=>Math.hypot(p.x-x,p.z-z)<=radius;
+export const fishingPier=p=>p.mode==='coast'&&p.x>=192&&p.x<230&&Math.abs(p.z-112)<6.5&&!p.ride&&!p.passenger&&!p.secretArea&&!p.sitting;
+export const houseThemes=[0xd4b391,0x6fa3b1,0xaa83b9];
+export const houseSofa=[-5,-3];
+export const worldScope=(room,mode,instance)=>instance?'@'+instance+':'+mode:room+':'+mode;
+
+// Use the same dimensions for visible landmarks and movement obstacles.
+export const metroColumns=Array.from({length:23},(_,i)=>-132+i*12)
+  .flatMap(z=>[-62,-26,26,62].map(x=>[x,z,.66,.66,8.6]));
+export const metroTrains=[-53,0,53].flatMap(x=>[-80,-70,-60].map(z=>[x+5,z,3.12,9.5,2.6]));
+const metroSolids=[
+  ...metroColumns,...metroTrains,
+  ...[-16,16].flatMap(x=>[112,30,-43].map(z=>[x,z,6,1.1,.46])),
+  ...metroClues.map(([x,z])=>[x,z,1.55,.48,1.56])
+];
+const houseSolids=[
+  [...houseSofa,4.5,1.7,.83],[houseSofa[0],houseSofa[1]-1,4.5,.31,1.52],
+  [-3.7,.1,2.9,1.29,.60],[-8.5,-7,.65,.65,2.9],[8.5,-7,.65,.65,2.9],
+  [9.6,-8.6,3,.62,4]
+];
+function entersProp([cx,cz,w,d,top],p,x,z){
+  if(p.y>=top) return false;
+  const inside=(a,b)=>Math.abs(a-cx)<w/2+.32&&Math.abs(b-cz)<d/2+.32;
+  return inside(x,z)&&!inside(p.x,p.z);
+}
+
+export const townNPCs=[
+  {name:'안내원 하루',x:101,z:104,color:0xffb068,line:'바다가 잘 보이는 곳을 찾나요? 선착장에서 걷기부터 해봐요.'},
+  {name:'제빵사 리나',x:108,z:92,color:0xe4868c,line:'오늘은 바닷바람이 좋아요. 산책 전에 따뜻한 빵 한 조각 어때요?'},
+  {name:'꽃집 주인 이안',x:120,z:91,color:0x82c296,line:'노을에 비친 꽃잎은 낮이랑 색이 또 달라요.'},
+  {name:'부두지기 윤',x:170,z:113,color:0x619ec8,line:'부두 끝에서는 낚싯바늘을 던질 수 있어요.'},
+  {name:'등대지기 미라',x:100,z:-284,color:0x9c92ff,line:'등대에서 보는 밤바다는 하루의 끝을 쉬어 가기에 좋아요.'},
+  {name:'광부 솔',x:83,z:130,color:0xe7ae52,line:'광산 안쪽에서 금빛으로 빛나는 광석을 찾아보세요.'}
+];
+export const townShops=[
+  {name:'하버 베이커리',x:108,z:87,color:0xeca281,item:'꿀버터 스콘',price:20},
+  {name:'파도 꽃방',x:120,z:86,color:0x8eb8a2,item:'노을 꽃다발',price:32}
+];
+export const coastHouseDoor=[82,108];
+export const mineDoor=[83,135];
+export const houseExit=[0,9];
+export const mineExit=[0,33];
+export const teleportCost=750;
+export const petCost=160;
+export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[98,-288],[129,266],[138,102],[112,122],[90,-246],[-248,-204]];
+export const mineOres=[
+  [-6,25],[6,22],[-11,13],[12,10],[-17,5],[18,-2],[-9,-7],[9,-13],
+  [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35]
+];
+export const eggNest=[0,18];
+export const eggHatchlings=['모래병아리','달빛오리','바람제비','산호갈매기','유리개구리','주홍쥐','태양공작','오로라 수달'];
+export const eggSites=[[-12,9],[12,5],[-8,-3],[11,-4],[-17,-11],[16,-15],[-10,-21],[9,-24]];
+export const eggWatchers=[[-9,4,7,6],[10,-6,7,8],[0,-16,15,5],[-9,-22,8,3],[11,-22,8,3]];
+export const eggWatcherPosition=(watcher,seconds)=>{
+  const [x,z,width,depth]=eggWatchers[watcher];
+  return [x+Math.sin(seconds*.65+watcher*2)*width,z+Math.cos(seconds*.57+watcher)*depth];
+};
+export const arenaWalls=[[-8,-2,3,12,3.7],[8,2,3,12,3.7],[0,0,4,4,2.6],[-15,10,4,5,3],[15,-10,4,5,3]];
+export const arenaSpawn=(team,seat=0)=>[(seat-2)*4,0,team===0?20:-20];
+export const arenaSize=value=>Number.isInteger(value)&&value>=1&&value<=5?value:1;
+export const arenaRosterKey=(room,p)=>worldScope(room,'arena',p.instance);
+export function arenaBots(size,time,started){
+  const elapsed=(time-started)/1000;
+  return Array.from({length:2*size-1},(_,i)=>{
+    const team=Number(i>=size-1),slot=team?i-(size-1):i;
+    return {id:i,team,x:(slot-(size-1)/2)*6+Math.sin(elapsed*.8+i)*2.3,
+      z:(team?-13:13)+Math.sin(elapsed*.67+i*.45)*2.4,y:0};
+  });
+}
+export function arenaRay(x,y,z,yaw,pitch,target,maxRange=52){
+  const cx=-Math.sin(yaw)*Math.cos(pitch),cy=Math.sin(pitch),cz=-Math.cos(yaw)*Math.cos(pitch);
+  const ax=target.x-x,ay=target.y+.87-y,az=target.z-z;
+  const distance=ax*cx+ay*cy+az*cz;
+  const radius=target.radius??.62;
+  if(distance<0||distance>maxRange||ax*ax+ay*ay+az*az-distance*distance>radius*radius) return Infinity;
+  for(const [wx,wz,width,depth,height] of arenaWalls){
+    let entry=0,exit=distance;
+    for(const [origin,dir,min,max] of [[x,cx,wx-width/2,wx+width/2],[y,cy,0,height],[z,cz,wz-depth/2,wz+depth/2]]){
+      if(Math.abs(dir)<.00001){
+        if(origin<min||origin>max){entry=Infinity;break;}
+      }else{
+        const first=(min-origin)/dir,last=(max-origin)/dir;
+        entry=Math.max(entry,Math.min(first,last));
+        exit=Math.min(exit,Math.max(first,last));
+      }
+    }
+    if(entry<=exit) return Infinity;
+  }
+  return distance;
+}
+
+export const metroLimit=180000;
+export const lavaLimit=31000;
+export const coastCrab={name:'해변 꽃게 모래',x:129,z:145,color:0xe56766,
+  lines:[
+    '안녕, 나는 해변 꽃게 모래야. 조개가 반짝이는 길을 찾아봐!',
+    '해변 산책로를 따라가면 바다가 잘 보이는 자리가 있어.',
+    '꽃게는 옆으로 걷지만, 친구랑 놀러 갈 때는 나도 빨라!',
+    '노을이 지면 바닷물이 복숭아색으로 바뀌어. 그때 사진을 찍어봐.'
+  ]};
+export const crabQuestLines=[
+  '등대지기 미라에게 밤바다의 소식을 물어봐 줄래?',
+  '미라가 알려 준 소식을 들려줘! 우리 해변 이야기의 마지막이야.',
+  '고마워! 등댓불 소식 전하기 완료. 육십 코인이야.'
+];
+export const scenicRoute=[0,9,8,1,7,10,6,11,5];
+export const oreTiers=[
+  {name:'소',weight:440,hp:12,reward:12,level:1,color:0xa8d9eb,scale:.62},
+  {name:'중',weight:270,hp:30,reward:27,level:1,color:0x8befcb,scale:.83},
+  {name:'대',weight:145,hp:66,reward:68,level:2,color:0x6dbeff,scale:1.06},
+  {name:'거대',weight:80,hp:126,reward:148,level:3,color:0xb5a0ff,scale:1.35},
+  {name:'초거대',weight:43,hp:240,reward:300,level:4,color:0xff9ac9,scale:1.74},
+  {name:'신성',weight:18,hp:430,reward:610,level:5,color:0xffd479,scale:2.05},
+  {name:'시크릿',weight:4,hp:780,reward:1450,level:7,color:0xf1ffff,scale:2.44}
+];
+export const pickaxes=[
+  {name:'기본 곡괭이',damage:12,cost:0}, {name:'청동 곡괭이',damage:21,cost:80},
+  {name:'철 곡괭이',damage:37,cost:195}, {name:'강철 곡괭이',damage:61,cost:410},
+  {name:'별빛 곡괭이',damage:97,cost:830}, {name:'용광 곡괭이',damage:147,cost:1500},
+  {name:'심연 곡괭이',damage:236,cost:2750}, {name:'오로라 곡괭이',damage:350,cost:5400}
+];
+export const mineBench=[8,30];
+export function rollOreTier(roll){
+  let bucket=Math.floor(roll*1000);
+  for(const [i,tier] of oreTiers.entries()){
+    bucket-=tier.weight;
+    if(bucket<0) return i;
+  }
+  return oreTiers.length-1;
+}
+export const eggKinds=[
+  {shell:0xffdb9a,mark:0xe39557,scale:.70,weight:.93,hatch:1600,coin:9,tier:'일반'},
+  {shell:0xc4baef,mark:0x725bbd,scale:.86,weight:.87,hatch:1900,coin:12,tier:'일반'},
+  {shell:0xaee7c9,mark:0x49aa99,scale:1,weight:.80,hatch:2400,coin:16,tier:'희귀'},
+  {shell:0xf7a8b0,mark:0xb74b82,scale:1.12,weight:.76,hatch:2800,coin:20,tier:'희귀'},
+  {shell:0xa9d9ff,mark:0x6057b6,scale:1.16,weight:.75,hatch:3100,coin:25,tier:'특별'},
+  {shell:0xffd19d,mark:0xd2673d,scale:1.37,weight:.67,hatch:3500,coin:34,tier:'특별'},
+  {shell:0xfff2b0,mark:0xe0a63b,scale:1.53,weight:.63,hatch:4200,coin:45,tier:'전설'},
+  {shell:0xb6ffff,mark:0x637bc8,scale:1.7,weight:.59,hatch:5000,coin:60,tier:'비밀'}
+];
+export const eggGoal=(1<<eggKinds.length)-1;
+export const eggRigCost=[0,110,260,540];
+export const pulseTools=[
+  {name:'프리즘 펄스',damage:29,ammo:10,cooldown:290,range:48,color:0x79f6e0},
+  {name:'코랄 볼트',damage:42,ammo:5,cooldown:480,range:31,color:0xffb47b},
+  {name:'스파크 패들',damage:43,ammo:0,cooldown:650,range:2.8,color:0xb39cf9},
+  {name:'보호막',damage:0,ammo:0,cooldown:850,range:0,color:0x71b8ff}
+];
+export const pulseRoundTime=47000;
