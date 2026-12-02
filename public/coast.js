@@ -26,7 +26,8 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   group.add(sky);
 
   const panorama=harborDetail(group);
-  pierFittings(group);
+  const pierLights=[];
+  const brightenPier=pierFittings(group,pierLights);
   const terrain=shoreGeometry(122,(u,z)=>{
     const shore=coastShore(z);
     const x=u<=1?(T.MathUtils.lerp(-432,shore,u)):shore+(u-1)*240;
@@ -82,7 +83,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   }
   const box=(...args)=>prop('box',...args);
   buildDistricts(group,sign,prop);
-  const lightWalk=buildHarborWalk(group,prop);
+  const lightWalk=buildHarborWalk(group,prop,pierLights);
   if(beachLife) buildBeach(group,sign,prop);
   const animateWildlife=beachLife?buildBeachLife(group):null;
   function road(x,z,w,d){
@@ -132,12 +133,19 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     const x=125+i*.371;
     prop('planks',x,-.097,112,.357,.19,13.6,[0x947559,0xa28664,0x8a6e58,0xae9470][(i*17+(i>>2))%4]);
   }
-  for(let x=132;x<230;x+=5.6){
-    for(const dz of [-6.55,6.55]){
-      box(x,.65,112+dz,.24,1.31,.24,0x6b605b);
-      box(x+2.8,1.05,112+dz,5.6,.13,.17,0xa79178);
-      box(x,-1.45,112+dz,.52,3,.52,0x6b605b);
+  for(const dz of [-6.55,6.55]){
+    const z=112+dz;
+    const crossing=dz<0?harborWalkX(z):Infinity;
+    const opening=4.45;
+    const rail=(a,b)=>{if(b-a>.24) box((a+b)/2,1.05,z,b-a,.13,.17,0xa79178);};
+    for(let x=132;x<230;x+=5.6){
+      if(Math.abs(x-crossing)>=opening) box(x,.65,z,.24,1.31,.24,0x6b605b);
+      const end=Math.min(x+5.6,229.85);
+      rail(x,Math.min(end,crossing-opening));
+      rail(Math.max(x,crossing+opening),end);
+      box(x,-1.45,z,.52,3,.52,0x6b605b);
     }
+    if(dz<0) for(const side of [-1,1]) box(crossing+side*opening,.65,z,.24,1.31,.24,0x6b605b);
   }
   for(let i=0;i<10;i++){
     const z=-82+i*8, x=coastShore(z)+13+(i%3)*12;
@@ -210,8 +218,10 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     atmosphere.seconds.value=seconds;
     breeze(seconds);
     panorama(seconds,day,player);
-    lightWalk(day,player);
-    lamp.color.setScalar(.25+(1-day)*.75);
+    const dusk=1-T.MathUtils.smoothstep(day,.31,.83);
+    lightWalk(dusk,player);
+    brightenPier(dusk);
+    lamp.color.setScalar(.48+dusk*.69);
     const natural=day<.20?(epoch%42000)/1000:99;
     const age=Math.min(natural,lastLaunch?Math.max(0,(epoch-lastLaunch)/1000):99);
     sparks.visible=age<3.7;
@@ -234,7 +244,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   };
 }
 
-function buildHarborWalk(group,prop){
+function buildHarborWalk(group,prop,heads){
   const width=5.8;
   const paving=coastMaterial('pavers',{vertexColors:true,roughness:.91});
   const span=harborWalk.south-harborWalk.north;
@@ -265,7 +275,12 @@ function buildHarborWalk(group,prop){
   walk.name='Lighthouse promenade';
   group.add(walk);
   const sidewalk=(x,z,w,d)=>prop('flagstone',x,.06,z,w,.12,d,0xc0b49f);
-  const entries=townShops.map(shop=>[shop.x,shop.z+4.7]);
+  const entries=townShops.filter(shop=>!shop.host).map(shop=>[shop.x,shop.z+4.7]);
+  for(const shop of townShops.filter(shop=>shop.host)){
+    const front=shop.z+2.85;
+    const curb=Math.ceil((front+195)/31)*31-195-3.5;
+    sidewalk(shop.x,(front+curb)/2,3.75,curb-front+.40);
+  }
   entries.push([cafe.x+12.9,cafe.z]);
   for(const [x,z] of entries){
     const end=harborWalkX(Math.max(harborWalk.north,z))-width/2+.7;
@@ -275,7 +290,6 @@ function buildHarborWalk(group,prop){
   const towerX=105.5,towerZ=-289.9;
   prop('flagstone',(endX+towerX)/2,.06,(endZ+towerZ)/2,3,.12,
     Math.hypot(towerX-endX,towerZ-endZ)+1,0xb9ae99,Math.atan2(towerX-endX,towerZ-endZ));
-  const heads=[];
   for(let i=0;i<25;i++){
     const z=harborWalk.south-5-i*(span-9)/24;
     const x=harborWalkX(z)+2.16,y=coastHeight(x,z);
@@ -283,36 +297,58 @@ function buildHarborWalk(group,prop){
     prop('cylinder',x,y+.18,z,.30,.35,.3,0x545853);
     prop('cylinder',x,y+3.02,z,.27,.32,.27,0xf5c58d,0,0,0,true);
     prop('cone',x,y+3.27,z,.46,.22,.46,0x404846);
-    heads.push(new T.Vector3(x-.54,y+2.94,z));
+    heads.push({position:new T.Vector3(x-.65,y+2.94,z),floor:y+.129});
   }
-  const lights=Array.from({length:2},()=>{
-    const light=new T.PointLight(0xffce9c,0,16,2);
+  return harborLamps(group,heads);
+}
+
+function harborLamps(group,heads){
+  const glow={value:0};
+  const material=new T.ShaderMaterial({
+    uniforms:{glow},transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,
+    vertexShader:`varying vec2 vLightUv;void main(){
+      vLightUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`uniform float glow;varying vec2 vLightUv;void main(){
+      float r=length((vLightUv-.5)*2.);
+      gl_FragColor=vec4(.83,.48,.19,pow(max(0.,1.-r),2.1)*glow*.37);
+      #include <colorspace_fragment>
+    }`
+  });
+  const patches=new T.InstancedMesh(new T.PlaneGeometry(6.2,6.2).rotateX(-Math.PI/2),material,heads.length);
+  const dummy=new T.Object3D();
+  heads.forEach(({position,floor},i)=>{
+    dummy.position.set(position.x,floor,position.z);
+    dummy.updateMatrix();
+    patches.setMatrixAt(i,dummy.matrix);
+  });
+  patches.name='Promenade and pier lamp pools';
+  patches.computeBoundingSphere();
+  group.add(patches);
+  const lights=Array.from({length:3},()=>{
+    const light=new T.PointLight(0xffce9c,0,17,2);
     group.add(light);
     return light;
   });
-  let first,second,last=-Infinity,lastX=0,lastZ=0;
-  return (day,player)=>{
+  let nearby=[],last=-Infinity,lastX=0,lastZ=0;
+  return (dusk,player)=>{
+    glow.value=dusk;
+    patches.visible=dusk>.01;
     if(!player){for(const light of lights) light.intensity=0;return;}
     const clock=performance.now();
-    if(clock-last>180||(player.x-lastX)**2+(player.z-lastZ)**2>8**2){
-      let firstDist=Infinity,secondDist=Infinity;
-      first=second=null;
-      for(const position of heads){
-        const dist=(position.x-player.x)**2+(position.z-player.z)**2;
-        if(dist<firstDist){second=first;secondDist=firstDist;first=position;firstDist=dist;}
-        else if(dist<secondDist){second=position;secondDist=dist;}
-      }
+    if(clock-last>170||(player.x-lastX)**2+(player.z-lastZ)**2>8**2){
+      nearby=heads.map(({position})=>position).sort((a,b)=>
+        ((a.x-player.x)**2+(a.z-player.z)**2)-((b.x-player.x)**2+(b.z-player.z)**2)).slice(0,lights.length);
       last=clock;
       lastX=player.x;
       lastZ=player.z;
     }
-    for(const [i,position] of [first,second].entries()){
-      if(!position) continue;
+    nearby.forEach((position,i)=>{
       const lamp=lights[i];
       lamp.position.copy(position);
       const distance=Math.hypot(position.x-player.x,position.z-player.z);
-      lamp.intensity=38*(1-T.MathUtils.smoothstep(distance,22,42))*(1-day);
-    }
+      lamp.intensity=45*(1-T.MathUtils.smoothstep(distance,23,43))*dusk;
+    });
   };
 }
 
@@ -405,7 +441,7 @@ function harborDetail(group){
 }
 
 
-function pierFittings(group){
+function pierFittings(group,lampHeads){
   const iron=new T.MeshStandardMaterial({color:0x414a48,roughness:.65,metalness:.28});
   const rope=new T.MeshStandardMaterial({color:0x967d57,roughness:.96});
   const brass=new T.MeshStandardMaterial({color:0x9f794d,roughness:.64,metalness:.38});
@@ -444,10 +480,14 @@ function pierFittings(group){
       }
       if(i%2===0){
         const lampX=x+4.5,lampZ=112+side*6.39;
+        if(side<0&&Math.abs(lampX-harborWalkX(lampZ))<4.7) continue;
         fitting(stem,iron,lampX,1.42,lampZ);
         fitting(casing,iron,lampX,3.012,lampZ);
         fitting(lantern,warm,lampX,2.907,lampZ);
+        lampHeads.push({position:new T.Vector3(lampX,2.81,lampZ-side*2.2),floor:.023});
       }
     }
   }
+  const unlit=new T.Color(0xc09463),lit=new T.Color(0xffdc9f);
+  return dusk=>warm.color.copy(unlit).lerp(lit,dusk);
 }

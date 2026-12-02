@@ -57,6 +57,7 @@ export function bindReleaseNotes(releasePointer){
   find('updates-open').onclick=()=>{
     releasePointer();
     if(!list.childElementCount){
+      add(currentDate,null,'도심 상가와 부두 연결','제과점과 꽃집이 기존 도심 건물의 1층에 입점했어요. 부두에서 산책로로 이어지는 길을 열고 저녁부터 가로등이 바닥을 비춰요.');
       add(currentDate,null,'등대까지 이어지는 해안길','카페와 낚시용품점을 해안 산책로 옆으로 옮겼어요. 제과점과 꽃집은 산책로의 도시 쪽에 지은 2층 상가의 1층으로 들어갔고, 밤에는 가로등이 길을 비춰요.');
       add(currentDate,null,'솔라 만 해안과 광산 수정','카페와 가게의 지붕을 닫고, 바닷물이 해안선 안쪽에 보이던 문제를 고쳤어요. 광산은 흙바닥과 암석 천장으로 바뀌었고, 아바타 걸음과 옷도 다듬었어요.');
       add(currentDate,null,'솔라 만 해안 그래픽','하늘과 바다가 같은 태양을 반사하고, 파도 거품과 모래 물결 자국이 보이도록 바뀌었어요. 부두의 나뭇결, 카페 지붕과 바람에 움직이는 야자수도 새로 손봤어요.');

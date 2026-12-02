@@ -61,38 +61,6 @@ export function gabledRoof(root,{width,depth,wallWidth,wallDepth,eave,rise,tint,
   make(root,ridge,fascia,0,eave+rise,0).rotateX(Math.PI/2);
 }
 
-function cityShopUpper(root,shop,box,stucco){
-  const stone=material(0xe4d6be,.84), frame=material(0x465858,.55);
-  const glass=material(new T.Color(shop.color).lerp(new T.Color(0x254953),.76),.22);
-  const body=make(root,new T.BoxGeometry(7.61,3.15,5.7),stucco,0,4.96,0);
-  body.name='Commercial upper floor';
-  const slab=new T.BoxGeometry(7.96,.18,6.05);
-  for(const y of [3.60,6.55]) make(root,slab,stone,0,y,0);
-  const sill=new T.BoxGeometry(1.38,.12,.23),post=new T.BoxGeometry(.19,2.74,.11);
-  for(const front of [-1,1]){
-    const z=front*2.90;
-    for(const x of [-3.60,-1.12,1.12,3.60]) make(root,post,stone,x,4.99,z);
-    for(const x of [-2.40,0,2.40]){
-      make(root,new T.BoxGeometry(1.30,1.69,.08),stone,x,4.94,z);
-      make(root,new T.BoxGeometry(1.11,1.48,.055),glass,x,4.94,z+front*.057);
-      make(root,sill,stone,x,4.12,z+front*.09);
-      make(root,new T.BoxGeometry(.055,1.49,.09),frame,x,4.94,z+front*.082);
-      make(root,new T.BoxGeometry(1.12,.045,.083),frame,x,5.17,z+front*.081);
-    }
-  }
-  const balcony=new T.BoxGeometry(2.37,.16,.83);
-  make(root,balcony,stone,0,4.10,3.24);
-  make(root,new T.BoxGeometry(2.22,.06,.061),frame,0,4.92,3.62);
-  for(let n=0;n<9;n++) make(root,new T.BoxGeometry(.034,.69,.039),frame,(n-4)*.266,4.54,3.62);
-  for(const side of [-1,1]){
-    make(root,new T.BoxGeometry(.058,1.56,1.19),glass,side*3.828,4.95,.5);
-    make(root,new T.BoxGeometry(.18,.094,1.38),stone,side*3.861,4.12,.5);
-    box(root,0,6.78,side*2.82,7.65,.36,.18,0xa9a492);
-    box(root,side*3.74,6.78,0,.20,.36,5.62,0xa9a492);
-  }
-  make(root,new T.BoxGeometry(7.5,.10,5.56),frame,0,6.66,0);
-}
-
 export function coastShops(stage,box,sign){
   const buildings=[];
   for(const [index,shop] of townShops.entries()){
@@ -111,8 +79,7 @@ export function coastShops(stage,box,sign){
       wall.material=counter?wood:stucco;
       if(counter) box(root,x,h,z,w+.12,.12,d+.16,0xe9c2a1);
     }
-    if(shop.city) cityShopUpper(root,shop,box,stucco);
-    else gabledRoof(root,{width:8.28,depth:6.25,wallWidth:7.82,wallDepth:5.92,eave:3.54,rise:1.23,
+    if(!shop.host) gabledRoof(root,{width:8.28,depth:6.25,wallWidth:7.82,wallDepth:5.92,eave:3.54,rise:1.23,
       tint:0x566d78,wall:stucco});
     box(root,0,3.37,0,7.81,.13,5.92,0xb7a493).name='Inside ceiling';
     box(root,0,3.2,2.87,7.81,.48,.22,shop.color);
@@ -129,7 +96,7 @@ export function coastShops(stage,box,sign){
     for(let i=0;i<7;i++){
       box(root,-3+(i*.99),.112,.2,.02,.012,5.5,0xa18a7c);
     }
-    if(shop.city){
+    if(shop.host){
       box(root,0,2.81,3.30,7.65,.16,.93,index===0?0x634b40:0x405f57);
       box(root,0,2.69,3.75,7.65,.19,.07,index===0?0x765849:0x517266);
     }else{

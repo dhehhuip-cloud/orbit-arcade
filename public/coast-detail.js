@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {coastBuildings,coastHeight,coastShore} from './world.js';
+import {coastBuildings,coastShopHosts,coastHeight,coastShore} from './world.js';
 
 const waterfront=[0xe7c0a1,0xe6d2ae,0xd9a695,0xc6d9d4];
 const residential=[0xd4d1bb,0xb5c1b8,0xe0c4a2,0xc8a99d];
@@ -26,8 +26,19 @@ export function buildDistricts(group,sign,prop){
     const front=z+d/2,roof=floor+h;
     const stripe=[0x486f73,0xa85f4f,0x427f94,0xa37a4c][index%4];
 
-    prop(tower?'box':'stucco',x,floor+h/2-.60,z,w,h+1.20,d,shell);
-    box(x,floor+.11,z,w+.86,.22,d+.86,shop?0xb5aa95:0xa3a395);
+    const tenant=coastShopHosts.get(coastBuildings[index]);
+    if(tenant){
+      const storefront=7.82,wing=(w-storefront)/2;
+      prop('stucco',x,floor+(h+3.34)/2,z,w,h-3.34,d,shell);
+      prop('stucco',x,floor+1.09,z-2.90,w,4.51,d-5.8,shell);
+      for(const side of [-1,1]){
+        prop('stucco',x+side*(storefront+wing)/2,floor+1.09,front-2.90,wing,4.51,5.8,shell);
+        box(x+side*(storefront+wing)/2,floor+1.63,front+.048,wing*.68,1.3,.082,0x557078);
+      }
+    }else{
+      prop(tower?'box':'stucco',x,floor+h/2-.60,z,w,h+1.20,d,shell);
+      box(x,floor+.11,z,w+.86,.22,d+.86,shop?0xb5aa95:0xa3a395);
+    }
     box(x,floor+3.32,z,w+.20,.21,d+.20,trim);
     box(x,roof-.12,z,w+.38,.28,d+.38,trim);
     const pitched=!tower&&index%4<2;
@@ -93,6 +104,7 @@ export function buildDistricts(group,sign,prop){
         }
       }
     }
+    if(tenant) continue;
     box(x,floor+1.16,front+.055,w*.20,2.32,.12,0x273f4c);
     box(x,floor+1.19,front+.13,.075,2.32,.045,trim);
     if(shop||tower){

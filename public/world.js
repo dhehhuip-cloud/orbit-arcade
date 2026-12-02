@@ -87,12 +87,16 @@ export const onCoastFoot=p=>p.mode==='coast'&&p.ground&&!p.ride&&!p.passenger&&!
 export const atCafeCounter=p=>onCoastFoot(p)&&!p.sitting&&Math.abs(p.x-cafe.x)<5.5&&
   Math.abs(p.z-cafe.z)<4.2&&near(p,...cafe.counter,3.3);
 export function coastSolid(x,y,z,radius=.34){
-  if(townShops.some(shop=>{
+  for(const shop of townShops){
     const localX=x-shop.x,localZ=z-shop.z;
-    if(Math.abs(localX)>4.15+radius||Math.abs(localZ)>3.24+radius) return false;
-    if(y>=3.27-radius&&y<(shop.city?7.1:3.5)+radius) return true;
-    return shopWalls.some(([dx,dz,w,d,h])=>y<h&&Math.abs(localX-dx)<w/2+radius&&Math.abs(localZ-dz)<d/2+radius);
-  })) return true;
+    if(Math.abs(localX)>3.91+radius||Math.abs(localZ)>2.96+radius) continue;
+    if(y>=3.27-radius) continue;
+    const wall=shopWalls.some(([dx,dz,w,d,h])=>y<h&&Math.abs(localX-dx)<w/2+radius&&Math.abs(localZ-dz)<d/2+radius);
+    if(wall) return true;
+    if(shop.host) return false;
+  }
+  const stand=townShops[2];
+  if(Math.abs(x-stand.x)<4.15+radius&&Math.abs(z-stand.z)<3.24+radius&&Math.abs(y-3.37)<.10+radius) return true;
   if(y<21&&Math.hypot(x-110,z+292)<Math.max(1.72,3.38-y*.071)+radius) return true;
   if(Math.abs(x-82)<4+radius&&Math.abs(z-103)<4+radius&&y<6) return true;
   if(Math.abs(x-cafe.x)<7&&Math.abs(z-cafe.z)<6&&
@@ -313,11 +317,26 @@ function entersProp([cx,cz,w,d,top],p,x,z){
   return inside(x,z)&&!inside(p.x,p.z);
 }
 
+// A fixed map seed keeps the randomly selected storefronts identical for every player.
+const tenantPlots=coastBuildings
+  .filter(([x,z,,h])=>x>=6&&z>=-87&&z<=68&&h<29)
+  .map(plot=>{
+    let hash=Math.imul(plot[0]+240,0x45d9f3b)^Math.imul(plot[1]+380,0x27d4eb2d)^0x6a17;
+    hash=Math.imul(hash^(hash>>>16),0x85ebca6b);
+    return {plot,rank:(hash^(hash>>>13))>>>0};
+  })
+  .sort((a,b)=>a.rank-b.rank)
+  .slice(0,2);
+const tenant=(index)=>{
+  const {plot}=tenantPlots[index];
+  return {host:plot,x:plot[0],z:plot[1]+plot[4]/2-2.85};
+};
 export const townShops=[
-  {name:'하버 베이커리',x:152,z:20,color:0xd4ac96,city:true,item:'꿀버터 스콘',price:20},
-  {name:'파도 꽃방',x:147,z:-3,color:0xa9b9a1,city:true,item:'노을 꽃다발',price:32},
+  {name:'하버 베이커리',...tenant(0),color:0xd4ac96,item:'꿀버터 스콘',price:20},
+  {name:'파도 꽃방',...tenant(1),color:0xa9b9a1,item:'노을 꽃다발',price:32},
   {name:'수평선 낚시용품점',x:152,z:70,color:0x91aece,item:'유리 찌 기념품',price:25}
 ];
+export const coastShopHosts=new Map(townShops.filter(shop=>shop.host).map(shop=>[shop.host,shop]));
 export const townNPCs=[
   {name:'안내원 하루',x:101,z:104,color:0xffb068,line:'바다가 잘 보이는 곳을 찾나요? 선착장에서 걷기부터 해봐요.'},
   {name:'제빵사 리나',x:townShops[0].x,z:townShops[0].z-1.75,shop:0,color:0xe4868c,line:'오늘은 바닷바람이 좋아요. 산책 전에 따뜻한 빵 한 조각 어때요?'},
