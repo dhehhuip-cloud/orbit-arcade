@@ -1,4 +1,7 @@
 import * as T from './three.js';
+import {buildFlingView} from './fling-view.js';
+import {bindFlingControls,bindFlingStick} from './fling-controls.js';
+import {flingWall,flingAwards} from './fling-map.js';
 import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls,windCards,windRoutes,nearWindCard} from './world.js';
 import {buildCoast} from './coast.js';
 import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from './experiences.js';
@@ -115,6 +118,7 @@ const mapPlayer=document.createElement('b');
 map.append(mapPlayer);
 
 const descriptions={
+  fling:'리벳 만의 물리 샌드박스. 좌클릭·E로 잡거나 놓고, 우클릭으로 던져 보세요. 휠로 거리, R로 회전을 조절하고 B로 물체를 연결하세요. 휴대폰은 화면 버튼으로 조작해요.',
   arena:'시안과 코랄이 겨루는 1인칭 펄스 태그 경기. 1대1부터 5대5까지 팀 규모를 고르고, 장비 네 가지를 바꿔 가며 먼저 다섯 라운드를 이기세요.',
   egg:'달빛 항구에서 순찰 드론을 피해 서로 다른 알 8종을 찾아 부화시키세요. 보육소 수익으로 운반 장비를 강화할 수 있어요.',
   mine:'기본 곡괭이로 채굴을 시작하세요. 코인석은 7등급이고 캐낸 자리에 새로 자라요. 채굴 코인으로 곡괭이를 강화해 더 큰 광맥을 캐세요.',
@@ -134,7 +138,7 @@ function details(game){
   el('detail-art').replaceChildren(card.querySelector('.cover').cloneNode(true));
   el('detail-title').textContent=games[game].title;
   el('detail-copy').textContent=descriptions[game];
-  el('award').hidden=['coast','house','arena','mine'].includes(game);
+  el('award').hidden=['coast','house','arena','mine','fling'].includes(game);
   el('play').disabled=!socket.connected;
   el('detail-link').hidden=true;
   el('detail-status').textContent='';
@@ -291,6 +295,46 @@ function syncScreens(){
   if(renderer) (dressing?preview:viewport).append(renderer.domElement);
   resize();
 }
+let flingView=null,priorFlingView;
+let flingQuality=localStorage.getItem('orbit-fling-quality')??'auto';
+const flingPresets={
+  low:{ratio:.8,far:85,fog:.012,shadow:0},
+  normal:{ratio:1.05,far:135,fog:.0068,shadow:0},
+  high:{ratio:1.30,far:170,fog:.0055,shadow:1024},
+  ultra:{ratio:1.48,far:210,fog:.0047,shadow:1536},
+  cinematic:{ratio:1.65,far:260,fog:.0041,shadow:2048}
+};
+const flingPreset=()=>flingPresets[flingQuality]??flingPresets[matchMedia('(pointer:coarse)').matches?'low':'normal'];
+function applyFlingQuality(){
+  if(!renderer)return;
+  if(mode!=='fling'){
+    light.castShadow=false;
+    if(renderer.shadowMap.enabled) renderer.shadowMap.enabled=false;
+    renderer.toneMapping=T.NoToneMapping;
+    renderer.toneMappingExposure=1;
+    return;
+  }
+  const preset=flingPreset();
+  camera.far=preset.far;
+  camera.updateProjectionMatrix();
+  scene.fog.density=preset.fog;
+  light.castShadow=!!preset.shadow;
+  renderer.shadowMap.enabled=!!preset.shadow;
+  renderer.toneMapping=flingQuality==='cinematic'?T.ACESFilmicToneMapping:T.NoToneMapping;
+  renderer.toneMappingExposure=flingQuality==='cinematic'?1.12:1;
+  if(preset.shadow&&light.shadow.mapSize.x!==preset.shadow){
+    light.shadow.map?.dispose();
+    light.shadow.map=null;
+    light.shadow.mapSize.set(preset.shadow,preset.shadow);
+  }
+  if(preset.shadow){
+    Object.assign(light.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:5,far:130});
+    light.shadow.camera.updateProjectionMatrix();
+    light.shadow.normalBias=.045;
+  }
+  const ratio=resolutionCap();
+  if(renderer.getPixelRatio()>ratio) renderer.setPixelRatio(ratio);
+}
 function build(next) {
   closeConversation();
   if(el('world-menu').open) el('world-menu').close();
@@ -302,7 +346,15 @@ function build(next) {
   chars.clear();
   if(mode!=='arena'&&next==='arena') priorArenaView=firstPerson;
   if(mode==='arena'&&next!=='arena'&&firstPerson!==priorArenaView) toggleView();
+  if(mode==='fling'&&next!=='fling'&&firstPerson!==priorFlingView) toggleView();
+  if(mode!=='fling'&&next==='fling'){
+    priorFlingView=firstPerson;
+    if(!firstPerson) toggleView();
+  }
   mode=next;
+  flingView=null;
+  flingControls.enter(mode==='fling');
+  updatePointerControls();
   el('view-toggle').hidden=mode==='arena';
   expansion.build(mode);
   setPhoto(false);
@@ -338,10 +390,10 @@ function build(next) {
   scenery=new T.Group();
   scene.add(scenery);
   coins=[];
-  const sky={mine:0x302934,egg:0x363e65,arena:0x233244,race:0xdcb293,house:0xc39db0,metro:0x253745,coast:0xdcb293,explore:0x151f3d,hub:0x272d55,jump:0x3a3266,coins:0x53384e,lava:0x502b42}[mode];
+  const sky={fling:0x9fbac6,mine:0x302934,egg:0x363e65,arena:0x233244,race:0xdcb293,house:0xc39db0,metro:0x253745,coast:0xdcb293,explore:0x151f3d,hub:0x272d55,jump:0x3a3266,coins:0x53384e,lava:0x502b42}[mode];
   scene.background=new T.Color(sky);
   const onCoast=mode==='coast'||mode==='race';
-  scene.fog=new T.FogExp2(sky,onCoast?.00175:mode==='explore'?.009:mode==='metro'?.012:.017);
+  scene.fog=new T.FogExp2(sky,onCoast?.00175:mode==='fling'?.005:mode==='explore'?.009:mode==='metro'?.012:.017);
   camera.far=onCoast?1800:mode==='metro'?340:270;
   camera.updateProjectionMatrix();
   light.position.set(...(onCoast?[75,55,-42]:[-6,12,7]));
@@ -351,6 +403,13 @@ function build(next) {
   hemisphere.intensity=2.2;
   hemisphere.color.setHex(0xdbdeff);
   hemisphere.groundColor.copy(defaultGround);
+  if(mode==='fling'){
+    light.position.set(30,55,23);
+    light.intensity=2.3;
+    hemisphere.intensity=1.45;
+    hemisphere.groundColor.setHex(0x627676);
+    flingView=buildFlingView(scenery,sign);
+  }
   if(onCoast){
     coastAnimation=buildCoast(scenery,sign,{beachLife:mode==='coast'});
     raceFlags=decorateCoast(scenery,sign,mode==='race');
@@ -369,7 +428,7 @@ function build(next) {
   }
   const starGeometry=new T.BufferGeometry();
   starGeometry.setAttribute('position',new T.BufferAttribute(stars,3));
-  if(onCoast||mode==='house'||mode==='metro'||mode==='mine') starGeometry.dispose();
+  if(onCoast||mode==='house'||mode==='metro'||mode==='mine'||mode==='fling') starGeometry.dispose();
   else scenery.add(new T.Points(starGeometry,new T.PointsMaterial({color:0xdedaff,size:.13})));
   if(mode==='explore') buildOutpost();
   for(const [x,y,z,w,d,c] of (mode==='explore'||mode==='mine')?[]:(maps[mode]??[])) {
@@ -412,7 +471,9 @@ function build(next) {
     mesh(scenery,new T.CylinderGeometry(1.3,1.3,.12,16),0x8ff2c1,x,y+.07,z,0x277f68);
     sign(scenery,'결승점',x,y+2.1,z);
   }
+  applyFlingQuality();
   viewport.dataset.mode=mode;
+  world.classList.toggle('fling-world',mode==='fling');
   el('title').textContent=games[mode].title;
   el('hub').hidden=mode==='hub';
   document.querySelectorAll('[data-game]').forEach(button=>button.classList.toggle('current',button.dataset.game===mode));
@@ -554,7 +615,7 @@ function travel(next) {
   el('experience-notice').textContent='연결이 복구되면 다시 입장해 주세요.';
   return false;
 }
-const objectives={hub:'포털에 가까이 가거나 미니게임을 선택하세요.',jump:'발판을 따라 초록색 결승점까지 도착하세요.',lava:'용암을 피해 결승점까지 달리세요.'};
+const objectives={fling:'물체를 잡고, 연결하고, 던져 보세요.',hub:'포털에 가까이 가거나 미니게임을 선택하세요.',jump:'발판을 따라 초록색 결승점까지 도착하세요.',lava:'용암을 피해 결승점까지 달리세요.'};
 socket.on('welcome',data=>{
   id=data.id;
   socket.emit('friends');
@@ -864,7 +925,12 @@ const controls={KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRigh
 addEventListener('keydown',e=>{
   if(e.code==='Escape'&&!world.hidden){
     e.preventDefault();
-    if(!e.repeat&&!e.isComposing) exitToHub();
+    if(!e.repeat&&!e.isComposing){
+      if(mode==='fling'){
+        const open=document.querySelector('dialog[open]');
+        if(open) open.close(); else showWorldMenu();
+      }else exitToHub();
+    }
     return;
   }
   if(document.querySelector('dialog[open]')||world.hidden) return;
@@ -885,7 +951,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(e.code==='KeyV'&&!e.repeat&&mode!=='arena') toggleView();
-  if(!e.repeat&&!photo&&expansion.key(e.code)) return;
+  if(!e.repeat&&!photo&&(flingControls.key(e.code)||expansion.key(e.code))) return;
   if(e.code==='KeyC'&&!e.repeat) togglePointerLock();
   if(!photo&&e.code==='KeyE'&&nearest) details(nearest.id);
   if(!e.repeat&&(!photo||e.code==='KeyP')) extra.key(e.code);
@@ -902,6 +968,7 @@ addEventListener('keyup',e=>pressed.delete(controls[e.code]||e.code));
 function clearControls(){
   pressed.clear();
   touchInput.clear();
+  flingStick.release();
   jumpQueued=false;
 }
 addEventListener('blur',clearControls);
@@ -915,8 +982,9 @@ matchMedia('(orientation: landscape)').addEventListener?.('change',clearControls
 el('retry-connection').onclick=()=>socket.wake();
 function input(){
   const down=key=>pressed.has(key)||touchInput.active(key);
-  const right=Number(down('ArrowRight'))-Number(down('ArrowLeft'));
-  const forward=Number(down('ArrowUp'))-Number(down('ArrowDown'));
+  const stick=mode==='fling'?flingStick.axis:null;
+  const right=Number(down('ArrowRight'))-Number(down('ArrowLeft'))+(stick?.x??0);
+  const forward=Number(down('ArrowUp'))-Number(down('ArrowDown'))-(stick?.y??0);
   const length=Math.max(1,Math.hypot(right,forward));
   return {x:(Math.cos(yaw)*right-Math.sin(yaw)*forward)/length,
     z:(-Math.sin(yaw)*right-Math.cos(yaw)*forward)/length,jump:down('Space')};
@@ -967,6 +1035,7 @@ function drag(element,callback){
     element.addEventListener(type,event=>{if(event.pointerId===pointer) pointer=undefined;});
 }
 function rotateView(x,y){
+  if(flingControls.rotateDelta(x,y)) return;
   yaw-=x*.005;
   pitch=T.MathUtils.clamp(pitch-y*.005,-1.12,.8);
 }
@@ -982,7 +1051,7 @@ function updatePointerControls(){
   const locked=document.pointerLockElement===viewport;
   el('shift-lock').setAttribute('aria-pressed',String(locked||fallbackLook));
   el('shift-lock').textContent=locked?'쉬프트락 해제 [C]':fallbackLook?'드래그 조준 해제 [C]':'쉬프트락 [C]';
-  el('crosshair').hidden=!firstPerson&&!locked&&!fallbackLook;
+  el('crosshair').hidden=mode!=='fling'&&!firstPerson&&!locked&&!fallbackLook;
 }
 function pointerLockFailed(){
   if(world.hidden||document.querySelector('dialog[open]')||!el('chat-body').hidden) return;
@@ -1029,6 +1098,7 @@ drag(viewport,(x,y)=>{
 viewport.addEventListener('wheel',event=>{
   if(!renderer||world.hidden||event.ctrlKey||!event.deltaY) return;
   event.preventDefault();
+  if(mode==='fling'&&flingControls.changeDistance(Math.sign(event.deltaY)*.75)) return;
   const unit=event.deltaMode===1?16:event.deltaMode===2?viewport.clientHeight:1;
   const adjustment=T.MathUtils.clamp(event.deltaY*unit*.07,-14,14);
   targetFov=T.MathUtils.clamp(targetFov+adjustment,34,96);
@@ -1098,6 +1168,11 @@ const environmentAudio=bindCoastAudio(el('coast-audio'));
 bindReleaseNotes(releasePointer);
 const extra=bindExperiences(socket,{releasePointer,clearControls,photoMode:setPhoto,guideWind});
 const menu=el('world-menu');
+const flingStick=bindFlingStick(el('fling-stick'));
+const flingControls=bindFlingControls(socket,{
+  viewport,player:()=>predicted,identity:()=>id,angles:()=>[yaw,pitch],view:()=>flingView,
+  enabled:()=>mode==='fling'&&!world.hidden&&!photo&&!document.querySelector('dialog[open]')&&el('chat-body').hidden
+});
 const bagButtons=Array.from({length:10},(_,slot)=>{
   const button=document.createElement('button');
   button.type='button';
@@ -1128,10 +1203,50 @@ function showWorldMenu(){
   clearControls();
   releasePointer();
   el('world-menu-id').textContent='@'+username;
-  el('world-menu-reset').hidden=mode==='arena';
+  el('world-menu-reset').hidden=mode==='arena'||mode==='fling';
+  el('fling-help-open').hidden=mode!=='fling';
+  el('fling-peers-open').hidden=mode!=='fling';
   menu.showModal();
 }
 el('world-menu-open').onclick=showWorldMenu;
+el('fling-help-open').onclick=()=>{
+  menu.close();
+  const milestones=flingAwards.map(({name,reward},index)=>Object.assign(document.createElement('li'),{
+    textContent:((profile.fling_progress??0)&(1<<index)?'✓ ':'○ ')+name+' · '+reward+'코인'
+  }));
+  el('fling-milestones').replaceChildren(...milestones);
+  el('fling-help').showModal();
+};
+el('fling-help-close').onclick=()=>el('fling-help').close();
+el('fling-peers-close').onclick=()=>el('fling-peers').close();
+function showFlingPeers(){
+  if(menu.open) menu.close();
+  const rows=people.filter(p=>p.id!==id&&p.mode==='fling').map(p=>{
+    const row=document.createElement('li');
+    const name=Object.assign(document.createElement('b'),{textContent:p.name});
+    const reason=document.createElement('select');
+    reason.setAttribute('aria-label',p.name+' 신고 사유');
+    ['반복적인 괴롭힘','채팅 악용','기타'].forEach((value,index)=>reason.add(new Option(value,index)));
+    const button=(label,action)=>Object.assign(document.createElement('button'),{type:'button',textContent:label,onclick:action});
+    row.append(name,button('잡기 차단',()=>socket.emit('fling-block',p.id)),
+      button('차단 해제',()=>socket.emit('fling-unblock',p.id)),reason,
+      button('신고',()=>{socket.emit('fling-report',[p.id,Number(reason.value)]);el('fling-peers').close();}));
+    return row;
+  });
+  if(!rows.length) rows.push(Object.assign(document.createElement('li'),{textContent:'같은 방에 다른 플레이어가 없어요.'}));
+  el('fling-peer-list').replaceChildren(...rows);
+  el('fling-peers').showModal();
+}
+el('fling-peers-open').onclick=showFlingPeers;
+el('fling-peer-hud').onclick=showFlingPeers;
+el('fling-quality').value=flingQuality;
+el('fling-quality').onchange=event=>{
+  flingQuality=event.target.value;
+  localStorage.setItem('orbit-fling-quality',flingQuality);
+  applyFlingQuality();
+};
+el('fling-volume').value=localStorage.getItem('fling-volume')??'80';
+el('fling-volume').oninput=event=>localStorage.setItem('fling-volume',event.target.value);
 el('world-menu-resume').onclick=()=>menu.close();
 el('world-menu-reset').onclick=()=>{socket.emit('retry');menu.close();};
 el('world-menu-leave').onclick=exitToHub;
@@ -1199,6 +1314,7 @@ viewport.addEventListener('pointerdown',event=>{
   if(mode==='arena'&&event.pointerType==='mouse'&&event.button===0&&!photo) expansion.shot();
 });
 function resolutionCap(){
+  if(mode==='fling') return Math.min(devicePixelRatio,flingPreset().ratio);
   const quality=expansion.settings.quality;
   const touch=matchMedia('(pointer:coarse)').matches;
   return Math.min(devicePixelRatio,quality==='low'?.82:quality==='high'?1.55:touch?1.12:1.35);
@@ -1217,7 +1333,7 @@ function applySample(state,[,ms,x,z,jump],now){
   if(result==='win') state.won=true;
   return result;
 }
-socket.movement=()=>({run:predicted?.started,samples:pending.slice(0,200),interactive:!world.hidden&&!document.hidden});
+socket.movement=()=>({run:predicted?.started,flingRevision:mode==='fling'?flingControls.revision():undefined,samples:pending.slice(0,200),interactive:!world.hidden&&!document.hidden});
 function updateDistrict(player){
   let index=-1, distance=Infinity;
   for(let i=0;i<coastStops.length;i++){
@@ -1425,7 +1541,10 @@ if(renderer) {
       shell.visible=pose.ride!==4&&!pose.passenger;
       for(const part of shell.children) if(part.isSprite) part.visible=!photo;
       const local=player===id;
-      root.visible=photo||!local||!firstPerson;
+      const cameraClear=!local||!photo||Math.hypot(camera.position.x-pose.x,
+        camera.position.y-pose.y-1,camera.position.z-pose.z)>1.6;
+      root.visible=cameraClear&&(photo||!local||!firstPerson);
+      if(mode==='fling'&&flingView?.ragdoll(player,avatar,dt,root.visible)) shell.visible=false;
       const sameRun=avatar.drawnRun===pose.started;
       const walked=sameRun?Math.hypot(pose.x-root.position.x,pose.z-root.position.z):0;
       root.position.set(pose.x,pose.y,pose.z);
@@ -1479,10 +1598,10 @@ if(renderer) {
             if(component<-.001) distance=Math.min(distance,(anchor[axis]-upper)/component);
           }
           distance=Math.max(.12,distance);
-        }else if(mode==='explore'||mode==='coast'||mode==='race'){
+        }else if(mode==='explore'||mode==='coast'||mode==='race'||mode==='fling'){
           for(let probe=.45;probe<distance;probe+=.24){
             look.copy(anchor).addScaledVector(forward,-probe);
-            const blocked=mode==='coast'||mode==='race'?
+            const blocked=mode==='fling'?look.y<.22||flingWall(look.x,look.y-.72,look.z,.13):mode==='coast'||mode==='race'?
               look.y<coastHeight(look.x,look.z)+.2||coastSolid(look.x,look.y,look.z,.22):
               look.y<.18||outpostBuildings.some(([x,z,w,h,d])=>look.y<h+.2&&
                 Math.abs(look.x-x)<w/2+.2&&Math.abs(look.z-z)<d/2+.2);
@@ -1534,6 +1653,7 @@ if(renderer) {
         model.rotation.x=lift*.49;
       }
       if(mode==='coast') updateDistrict(mine);
+      if(mode==='fling') flingControls.draw(mine,time,dt);
       if(mode==='explore'){
         mapPlayer.style.left=(50+mine.x/144*100)+'%';
         mapPlayer.style.top=(50+mine.z/126*100)+'%';

@@ -20,6 +20,13 @@ export function createSocket({auth,autoConnect=true}){
       if(!socket.connected||queue.length+(inFlight?.events.length??0)>=32) return false;
       if((event==='party-info'||event==='rank'||event==='friends')&&
           (inFlight?.events.some(([kind])=>kind===event)||queue.some(([kind])=>kind===event))) return true;
+      if(event==='fling-aim'){
+        const latest=queue.at(-1);
+        if(latest?.[0]==='fling-aim'){
+          latest[1]=value;
+          return true;
+        }
+      }
       queue.push([event,value]);
       if(!failures) socket.wake();
       return true;

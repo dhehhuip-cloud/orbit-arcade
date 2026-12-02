@@ -29,6 +29,7 @@
 <div class="hub-actions hub-utilities"><button data-expansion="shop">펫과 텔레포터</button><button data-expansion="feedback">플레이 후기</button></div>
 <div class="section-heading"><h2>게임 둘러보기</h2><input id="search" type="search" placeholder="게임 검색" aria-label="게임 검색"></div>
 <div class="games">
+<button data-game="fling" class="game fling"><span class="cover"><img src="./fling-cover.webp" alt="" width="640" height="360"></span><span class="game-label"><b>물사날</b><small>물건과 사람들을 날리세요</small></span></button>
 <button data-game="coast" class="game coast"><span class="cover"><i></i><i></i><i></i><em>☀</em></span><span class="game-label"><b>솔라 만</b><small>해안 도시 관광</small></span></button>
 <button data-game="arena" class="game pulse"><span class="cover"><i></i><i></i><i></i><em>◌</em></span><span class="game-label"><b>펄스 아레나</b><small>친구 대전 · 봇 훈련</small></span></button>
 <button data-game="egg" class="game violet"><span class="cover"><i></i><i></i><i></i><em>◒</em></span><span class="game-label"><b>달빛 알 구조대</b><small>순찰을 피해 알 옮기기</small></span></button>
@@ -58,6 +59,17 @@
 <div id="item-bar" role="group" aria-label="아이템 바" hidden><div id="item-slots"></div><button id="item-use" type="button" hidden>사용 [F]</button></div>
 <section id="npc-dialogue" aria-label="NPC 대화" hidden><h2 id="npc-speaker"></h2><p id="npc-line"></p><div><button id="npc-quest" hidden>등댓불 퀘스트</button><button id="npc-shop" hidden>메뉴 보기</button><button id="npc-close">대화 끝내기</button></div></section>
 <div id="arena-controls" hidden><span id="pulse-ammo"></span><div class="pulse-loadout" role="group" aria-label="장비"><button data-pulse-slot="0" type="button">1 · 펄스</button><button data-pulse-slot="1" type="button">2 · 볼트</button><button data-pulse-slot="2" type="button">3 · 패들</button><button data-pulse-slot="3" type="button">4 · 방패</button></div><button id="pulse-fire" type="button">발사</button><button id="pulse-reload" type="button">충전 [R]</button><button data-expansion="pulse" type="button">매치 선택</button></div>
+<div id="fling-hud" hidden>
+  <p id="fling-label">가까운 물체를 조준하세요</p>
+  <div class="fling-panel"><span id="fling-stats"></span><button id="fling-safe" type="button" aria-pressed="true">안전 모드 켜짐</button><button id="fling-peer-hud" type="button">플레이어</button></div>
+  <div class="fling-actions" role="group" aria-label="물리 조작">
+    <button id="fling-action" type="button">잡기</button><button id="fling-throw" type="button">던지기</button>
+    <button id="fling-near" type="button" aria-label="가까이 당기기">−</button><button id="fling-far" type="button" aria-label="멀리 밀기">+</button>
+    <button id="fling-rotate" type="button" aria-pressed="false">회전</button><button id="fling-link" type="button">연결</button>
+    <button id="fling-unlink" type="button">분리</button>
+  </div>
+</div>
+<div id="fling-stick" role="group" aria-label="물사날 이동 조이스틱"><span aria-hidden="true"></span></div>
 <div id="touch" role="group" aria-label="터치 이동 조작">
   <div class="dpad">
     <button type="button" data-key="ArrowUp" aria-label="전진"></button>
@@ -76,7 +88,22 @@
 
 <p id="notice" role="status"></p></aside>
 </main>
-<dialog id="world-menu" aria-labelledby="world-menu-title"><div class="world-menu-content"><h2 id="world-menu-title">Orbit Arcade</h2><p><span id="world-menu-id"></span><span id="world-menu-count"></span></p><div id="world-menu-tools"></div><div class="world-menu-buttons"><button id="world-menu-leave">메뉴로 나가기</button><button id="world-menu-reset">재설정</button><button id="world-menu-settings">설정</button><button id="world-menu-resume" autofocus>게임으로</button></div></div></dialog>
+<dialog id="world-menu" aria-labelledby="world-menu-title"><div class="world-menu-content"><h2 id="world-menu-title">Orbit Arcade</h2><p><span id="world-menu-id"></span><span id="world-menu-count"></span></p><div id="world-menu-tools"></div><div class="world-menu-buttons"><button id="world-menu-leave">메뉴로 나가기</button><button id="world-menu-reset">재설정</button><button id="fling-help-open" type="button" hidden>물사날 조작법</button><button id="fling-peers-open" type="button" hidden>신고 · 잡기 차단</button><button id="world-menu-settings">설정</button><button id="world-menu-resume" autofocus>게임으로</button></div></div></dialog>
+<dialog id="fling-peers" aria-labelledby="fling-peers-title"><div class="detail-body">
+<button id="fling-peers-close" type="button" aria-label="닫기">×</button><h2 id="fling-peers-title">같은 방 플레이어</h2>
+<ul id="fling-peer-list"></ul></div></dialog>
+<dialog id="fling-help" aria-labelledby="fling-help-title"><div class="detail-body">
+<button id="fling-help-close" type="button" aria-label="닫기">×</button><h2 id="fling-help-title">물사날 조작법</h2>
+<p>WASD와 Space로 이동하고 점프하세요. 마우스를 드래그하거나 C를 눌러 조준하세요.</p>
+<p>물체를 조준한 뒤 좌클릭 또는 E로 잡고 놓으세요. 우클릭은 던지기, 휠은 거리 조절, R은 회전 전환이에요.</p>
+<p>B로 가까운 물체를 연결하고 N으로 분리하세요. 팔레트에 올라탄 뒤 가까운 거리를 유지하며 들어 올려 보세요.</p>
+<p>모바일에서는 왼쪽 조이스틱, 오른쪽 조작 버튼과 화면 드래그를 사용하세요.</p>
+<p>안전 모드는 처음부터 켜져 있어요. 안전 모드를 둘 다 끈 경우에만 서로를 잡을 수 있고, G를 누르면 빠져나와요.</p>
+<div class="fling-options">
+<label>그래픽 <select id="fling-quality"><option value="auto">자동</option><option value="low">낮음</option><option value="normal">보통</option><option value="high">높음</option><option value="ultra">울트라</option><option value="cinematic">시네마틱</option></select></label>
+<label>효과음 <input id="fling-volume" type="range" min="0" max="100" value="80"></label>
+</div><h3>도전과제</h3><ul id="fling-milestones"></ul>
+</div></dialog>
 <dialog id="details"><button id="close-details" aria-label="닫기">×</button><div id="detail-art"></div><div class="detail-body"><h2 id="detail-title"></h2><p id="detail-copy"></p><p class="award" id="award">◈ 클리어 보상 25코인</p><div class="detail-actions"><button id="play">플레이</button><button id="detail-share" type="button">링크 공유</button></div><input id="detail-link" aria-label="게임 공유 주소" readonly hidden><p id="detail-status" role="status"></p></div></dialog>
 <dialog id="extras-dialog" aria-labelledby="extras-title"><div class="detail-body"><button id="extras-close" type="button" aria-label="닫기">×</button><h2 id="extras-title"></h2><div id="extras-content"></div><p id="extras-status" role="status"></p></div></dialog>
 <dialog id="expansion-dialog" aria-labelledby="expansion-title"><div class="detail-body"><button id="expansion-close" type="button" aria-label="닫기">×</button><h2 id="expansion-title"></h2><div id="expansion-content"></div><p id="expansion-status" role="status"></p></div></dialog>

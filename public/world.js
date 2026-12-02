@@ -1,4 +1,6 @@
+import {flingBounds,flingSpawn,flingFloor,flingWall} from './fling-map.js';
 export const games = {
+  fling:{title:'물사날',color:0x50cbb2,spawn:flingSpawn},
   race:{title:'솔라 만 해안 레이스',color:0xffb155,spawn:[96,0,124]},
   house:{title:'오빗 하우스',color:0xe9ac83,spawn:[0,0,8]},
   metro:{title:'지하철 막차',color:0x6abfde,spawn:[0,0,127]},
@@ -140,7 +142,7 @@ const onPlatform = (p,[x,,z,w,d]) => Math.abs(p.x-x)<=w/2+.16 && Math.abs(p.z-z)
 
 export function spawn(p, mode=p.mode) {
   const [x,y,z]=games[mode].spawn;
-  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,windRun:null,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null,heldItem:null,itemUse:null});
+  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,windRun:null,flingSupport:null,flingSafe:true,flingRecover:false,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null,heldItem:null,itemUse:null});
 }
 
 function stepOnGround(p,dt,floor,canJump=true){
@@ -174,7 +176,7 @@ export function step(p,dt,now) {
 function stepMovement(p,dt,now) {
   if(p.won||(p.mode==='race'&&now<p.started)||(p.mode==='arena'&&p.arena&&(p.arena.hp===0||p.arena.phase==='prepare'||p.arena.phase==='round-over'))) return null;
   if(p.passenger||p.sitting) return null;
-  const pace=p.mode==='race'?(vehicles[p.ride-1]?.speed??13):
+  const pace=p.mode==='fling'?9.5:p.mode==='race'?(vehicles[p.ride-1]?.speed??13):
     p.mode==='coast'?(vehicles[p.ride-1]?.speed??13):p.mode==='metro'?11:p.mode==='explore'?10:p.mode==='arena'?8.4:7.4;
   const speed=p.mode==='egg'&&p.eggCarry>=0?pace*Math.min(.98,(eggKinds[p.eggCarry]?.weight??.8)+.045*((p.hatch_rig??1)-1)):pace;
   const length=Math.max(1,Math.hypot(p.input.x,p.input.z));
@@ -186,6 +188,20 @@ function stepMovement(p,dt,now) {
     p.x=Math.max(x-2.9,Math.min(x+2.9,nextX));
     p.z=Math.max(z-2.9,Math.min(z+2.9,nextZ));
     p.y=y;
+    return null;
+  }
+  if(p.mode==='fling'){
+    if(p.flingRecover) return null;
+    const x=Math.max(-flingBounds.x,Math.min(flingBounds.x,nextX));
+    const z=Math.max(-flingBounds.z,Math.min(flingBounds.z,nextZ));
+    if(!flingWall(x,p.y+.34,p.z)) p.x=x;
+    if(!flingWall(p.x,p.y+.34,z)) p.z=z;
+    let floor=flingFloor(p.x,p.z,p.y);
+    const support=p.flingSupport;
+    if(support&&Math.abs(p.x-support[0])<support[3]&&Math.abs(p.z-support[1])<support[4]&&p.y+.32>=support[2]){
+      floor=Math.max(floor,support[2]);
+    }
+    stepOnGround(p,dt,floor);
     return null;
   }
   if(p.mode==='arena'||p.mode==='egg'||p.mode==='mine'){

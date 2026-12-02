@@ -57,6 +57,7 @@ export function bindReleaseNotes(releasePointer){
   find('updates-open').onclick=()=>{
     releasePointer();
     if(!list.childElementCount){
+      add('2026-12-03',null,'물사날 테스트 빌드 0.1.0','리벳 만에서 그랩 라인, 강체 물리, 물체 연결, 안전 모드와 플레이어 래그돌을 테스트할 수 있어요. PC와 모바일 조작, 일회성 도전 보상을 추가했어요.');
       add(currentDate,null,'솔라 만 바람 우체국','여섯 코스를 걸으며 엽서 24장을 모으세요. 타임어택 메달 18개와 도전과제 24개에 도전하고, 의상실에서 해안 의상 24종을 만나 보세요.');
       add(currentDate,null,'새 등대 전망대와 빠른 나가기','Esc 또는 오른쪽 위 ×로 허브로 돌아갈 수 있어요. 등대를 넓히고 전망대 동선을 다시 만들었어요. 도로를 가로막던 시설을 걷어 내고 벤치 위치를 조정했어요.');
       add(currentDate,null,'도심 상가와 부두 연결','제과점과 꽃집이 기존 도심 건물의 1층에 입점했어요. 부두에서 산책로로 이어지는 길을 열고 저녁부터 가로등이 바닥을 비춰요.');
