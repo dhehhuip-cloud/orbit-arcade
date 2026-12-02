@@ -76,7 +76,7 @@ async function sync(data,db,request,remote) {
   let room=row?.room||wideRoom;
   const events=[];
   const flingCommands=[];
-  let flingDeparture,flingFrame;
+  let flingDeparture,flingFrame,flingRoomMs,flingRosterMs;
   const queueFlingLeave=()=>{
     if(p?.mode==='fling') flingDeparture=worldScope(room,p.mode,p.instance);
   };
@@ -383,7 +383,9 @@ async function sync(data,db,request,remote) {
   if(flingDeparture) await updateFlingRoom(query,flingDeparture,p,now,[['leave'],['escape']]);
   if(p.mode==='fling'){
     if(flingCommands.length||Math.hypot(p.moveVx??0,p.moveVz??0)>.1) p.flingActiveAt=now;
+    const roomStart=Date.now();
     const packet=await updateFlingRoom(query,scope,p,now,flingCommands,account);
+    flingRoomMs=Date.now()-roomStart;
     const previousSupport=p.flingSupport;
     if(p.ground&&previousSupport&&packet.state.objects[previousSupport[5]]){
       const [sx,sz,sy,rx,rz,id]=previousSupport;
@@ -422,9 +424,12 @@ async function sync(data,db,request,remote) {
     for(const [index,{key,name,reward}] of flingAwards.entries()){
       const bit=1<<index;
       if(!goals[key]||(p.fling_progress&bit)) continue;
-      const credit=await query('UPDATE profiles SET fling_progress=fling_progress|?,coins=coins+? WHERE id=? AND (fling_progress & ?)=0',bit,reward,account,bit).run();
-      await refresh();
-      if(credit.meta.changes) notice(name+' · '+reward+'코인');
+      const credit=await query('UPDATE profiles SET fling_progress=fling_progress|?,coins=coins+? WHERE id=? AND (fling_progress & ?)=0 RETURNING '+playerFields,bit,reward,account,bit).first();
+      if(credit){
+        profile=credit;
+        Object.assign(p,credit);
+        notice(name+' · '+reward+'코인');
+      }else if(!profile) await refresh();
     }
     if(profile) events.push(['profile',profileView(p)]);
     if(packet.revision!==data.flingRevision||packet.materialSound?.length) flingFrame={...flingPacket(packet),scope};
@@ -456,7 +461,9 @@ async function sync(data,db,request,remote) {
     writes.push(query('DELETE FROM pulse_rounds WHERE started<?',now-3600000));
   }
   writes.push(query('INSERT INTO presence(id,owner,room,state,updated) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET room=excluded.room,state=excluded.state,updated=excluded.updated WHERE excluded.updated>=presence.updated',id,account,room,JSON.stringify(p),now));
+  const rosterStart=Date.now();
   const results=await db.batch([...writes,...reads]);
+  if(p.mode==='fling') flingRosterMs=Date.now()-rosterStart;
   const [presence,chats,pairs,adventure]=results.slice(writes.length);
   const seen=new Set();
   const players=presence.results.flatMap(other=>{
@@ -481,7 +488,7 @@ async function sync(data,db,request,remote) {
   events.push(['state',players]);
   if(flingFrame) events.push(['fling-state',flingFrame]);
   for(const {seq,name,text,player_id,sent} of chats.results) events.push(['chat',{seq,name,text,id:player_id,age:now-sent}]);
-  return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now,flingRoomMs,flingRosterMs},{headers:{'Cache-Control':'no-store'}});
 }
 
 async function apiRequest(request,{DB:db,ORBIT_PAGES_ORIGIN:pagesOrigin},url){

@@ -644,7 +644,7 @@ socket.on('link',online=>{
   if(online&&socket.connected&&el('details').open) el('play').disabled=false;
   if(!online) connectionLabel.textContent='연결 복구 중…';
 });
-socket.on('timing',({elapsed,workerMs,failed})=>diagnostics.network(elapsed,workerMs,failed));
+socket.on('timing',({elapsed,workerMs,failed,flingRoomMs,flingRosterMs})=>diagnostics.network(elapsed,workerMs,failed,flingRoomMs,flingRosterMs));
 socket.on('state',list=>{
   const mine=list.find(p=>p.id===id);
   if(!mine) return;
@@ -1061,7 +1061,7 @@ function updatePointerControls(){
 function pointerLockFailed(){
   if(world.hidden||document.querySelector('dialog[open]')||!el('chat-body').hidden) return;
   fallbackLook=true;
-  el('lock-status').textContent='마우스 고정을 지원하지 않는 환경이에요. 화면을 드래그해 조준하세요.';
+  el('lock-status').textContent='이 창에서 마우스 고정이 거절됐어요. 화면을 드래그하거나 PC 브라우저 주소창에서 직접 열어 주세요.';
   updatePointerControls();
 }
 async function togglePointerLock(){

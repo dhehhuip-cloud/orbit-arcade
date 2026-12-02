@@ -1,5 +1,5 @@
 import {newFlingState,runFling} from './fling-simulation.js';
-import {flingPlacements,flingTuning} from '../public/fling-map.js';
+import {flingPlacements,flingSafe,flingTuning} from '../public/fling-map.js';
 
 const scopeSql="(CASE WHEN COALESCE(json_extract(state,'$.instance'),'')<>'' THEN '@'||json_extract(state,'$.instance')||':fling' ELSE room||':fling' END)";
 const eligibleFlingPeer=(query,scope,now,id)=>query(`SELECT owner,state FROM presence WHERE updated>? AND id=? AND
@@ -34,17 +34,19 @@ export async function updateFlingRoom(query,scope,p,now,commands=[],account=null
       scope,now,JSON.stringify(newFlingState())).run();
     row=await query('SELECT revision,updated,state FROM orbit_fling_rooms WHERE scope=?',scope).first();
   }
+  // Props never need a presence lookup. Player grabs are only possible outside
+  // the safe zone by a player who has explicitly disabled their own protection.
+  const wantPeers=p.flingSafe===false&&!flingSafe(p.x,p.z)&&commands.some(([action])=>action==='grab');
+  const peers=wantPeers?(await query(`SELECT state FROM presence WHERE updated>? AND
+    json_extract(state,'$.mode')='fling' AND ${scopeSql}=? AND NOT EXISTS (
+      SELECT 1 FROM orbit_fling_blocks WHERE (owner=? AND target=presence.owner) OR (target=? AND owner=presence.owner))
+    LIMIT 25`,now-1700,scope,account,account).all()).results.map(peer=>JSON.parse(peer.state)):[];
   for(let retry=0;retry<3;retry++){
     const state=JSON.parse(row.state);
     if(state.objects.length===flingPlacements.length&&!commands.length&&now-row.updated<flingTuning.snapshotMs&&(!state.holds[p.id]||now-state.holds[p.id].at<500)){
       return {state,revision:row.revision};
     }
     const elapsed=Math.max(0,now-row.updated)/1000;
-    const wantPeers=commands.some(([action])=>action==='grab');
-    const peers=wantPeers?(await query(`SELECT state FROM presence WHERE updated>? AND
-      json_extract(state,'$.mode')='fling' AND ${scopeSql}=? AND NOT EXISTS (
-        SELECT 1 FROM orbit_fling_blocks WHERE (owner=? AND target=presence.owner) OR (target=? AND owner=presence.owner))
-      LIMIT 25`,now-1700,scope,account,account).all()).results.map(peer=>JSON.parse(peer.state)):[];
     const {state:updated,changed,materialSound,recovered}=runFling(state,elapsed,now,commands,p,peers);
     const saved=await query('UPDATE orbit_fling_rooms SET revision=revision+1,updated=MAX(updated,?),state=? WHERE scope=? AND revision=?',
       now,JSON.stringify(updated),scope,row.revision).run();

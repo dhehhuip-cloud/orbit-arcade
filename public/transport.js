@@ -89,12 +89,12 @@ export function createSocket({auth,autoConnect=true}){
         return;
       }
       if(!response.ok) throw Error('서버 응답 '+response.status);
-      const {events,workerMs,actionAck}=await response.json();
+      const {events,workerMs,flingRoomMs,flingRosterMs,actionAck}=await response.json();
       if(epoch!==generation) return;
       if(inFlight&&actionAck===inFlight.serial) inFlight=null;
       failures=0;
       reportConnection(true);
-      listeners.get('timing')?.({elapsed:performance.now()-started,workerMs});
+      listeners.get('timing')?.({elapsed:performance.now()-started,workerMs,flingRoomMs,flingRosterMs});
       for(const [event,data] of events){
         if(event==='welcome') {id=data.id;socket.connected=true;}
         if(event==='scope') cursor=data.cursor;
