@@ -311,3 +311,45 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
 .welcome-actions button{flex:1;min-width:110px;min-height:45px}
 #gate-login{background:#ead5ad;color:#1b2b3b;border-color:#ead5ad;font-weight:750}
 #gate-status:empty{display:none}
+
+#world-menu-open{pointer-events:auto;min-height:36px;padding:4px 7px;background:#10232f91}
+#world-menu-open img{display:block}
+#world-menu{inset:auto 0 0;width:min(680px,100%);max-width:100%;margin:0 auto;border-radius:21px 21px 0 0;
+  background:#10212e;color:#f2f6f7;border:1px solid #ffffff29;max-height:88dvh;overflow:auto;animation:world-sheet .18s ease-out}
+#world-menu::backdrop{background:#07121b90}
+@keyframes world-sheet{from{transform:translateY(28px);opacity:.3}to{transform:translateY(0);opacity:1}}
+.world-menu-content{padding:15px 18px max(16px,env(safe-area-inset-bottom))}
+.world-menu-content h2{margin:0;font-size:1.18rem}
+.world-menu-content p,.world-menu-buttons,#world-menu-tools{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.world-menu-content p{justify-content:space-between;color:#adbdc8;font-size:.85rem}
+.world-menu-buttons{margin-top:12px}
+#world-menu-resume{margin-left:auto;background:#32666b}
+#world-menu-tools #experience-actions{display:contents}
+#world-interactions{margin:0;position:absolute;left:50%;bottom:112px;transform:translateX(-50%);justify-content:center;
+  z-index:3;max-width:calc(100% - 24px);pointer-events:none}
+#world-interactions button{pointer-events:auto;background:#14232cc2;box-shadow:0 3px 16px #07101733}
+#experience-hint:empty{display:none}
+#item-bar{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);z-index:3;text-align:center}
+#item-slots{display:grid;grid-template-columns:repeat(10,clamp(34px,6.7vw,72px));gap:3px}
+#item-bar button{border-radius:8px;padding:4px;min-height:36px;line-height:1.13;font-size:.71rem;background:#14232ccb}
+#item-bar button[aria-pressed="true"]{background:#315a61;border-color:#e6cc93}
+#item-use{margin-top:3px}
+#npc-dialogue{position:absolute;z-index:9;right:max(6%,env(safe-area-inset-right));top:50%;transform:translateY(-44%);
+  width:min(375px,47%);padding:14px 15px;background:#102331e8;color:#fff2dd;border:1px solid #ffe5b161;
+  border-radius:14px 14px 14px 3px;box-shadow:0 10px 40px #08131b50;animation:npc-speech .23s ease-out}
+#npc-dialogue h2{font-size:1rem;margin:0;color:#f6d9ab}
+#npc-dialogue p{min-height:2.8em;margin:.55rem 0;font-size:clamp(.80rem,2.4vw,1rem)}
+#npc-dialogue div{display:flex;flex-wrap:wrap;gap:5px}
+#npc-dialogue button{font-size:.75rem}
+@keyframes npc-speech{from{transform:translate(9px,-40%);opacity:0}}
+.world.npc-conversation>:not(#viewport):not(#npc-dialogue){visibility:hidden;pointer-events:none}
+@media(pointer:coarse){
+  #item-slots{grid-template-columns:repeat(5,minmax(30px,1fr));gap:2px}
+  #item-bar{width:min(46%,365px);bottom:calc(45px + env(safe-area-inset-bottom))}
+  #item-bar button{min-height:29px;font-size:.67rem}
+  #world-interactions{bottom:calc(136px + env(safe-area-inset-bottom));max-width:58%}
+  #world-interactions button,#world-menu-open{min-height:40px;touch-action:manipulation}
+  .world-menu-content{padding-top:10px}
+  .world-menu-buttons{margin-top:7px}
+}
+@media(prefers-reduced-motion:reduce){#npc-dialogue,#world-menu{animation:none}}

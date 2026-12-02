@@ -11,6 +11,7 @@ const files={
   '/experiences.js':['public/experiences.js','text/javascript'],
   '/extras-ui.js':['public/extras-ui.js','text/javascript'],
   '/coast-detail.js':['public/coast-detail.js','text/javascript'],
+  '/coast-buildings.js':['public/coast-buildings.js','text/javascript'],
   '/coast.js':['public/coast.js','text/javascript'],
   '/coast-social.js':['public/coast-social.js','text/javascript'],
   '/avatar-actions.js':['public/avatar-actions.js','text/javascript'],
@@ -68,5 +69,6 @@ const social=await readFile('worker/coast-social.js','utf8');
 const expansion=await readFile('worker/expansion.js','utf8');
 const friends=await readFile('worker/friends.js','utf8');
 const adventures=await readFile('worker/adventures.js','utf8');
+const inventory=await readFile('worker/inventory.js','utf8');
 const worker=await readFile('worker/index.js','utf8');
-await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+world+'\n'+account+'\n'+experiences+'\n'+social+'\n'+expansion+'\n'+friends+'\n'+adventures+'\n'+worker);
+await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+world+'\n'+account+'\n'+experiences+'\n'+social+'\n'+expansion+'\n'+friends+'\n'+adventures+'\n'+inventory+'\n'+worker);

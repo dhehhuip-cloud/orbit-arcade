@@ -31,6 +31,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   sky.renderOrder=-10;
   group.add(sky);
 
+  const panorama=harborDetail(group);
   const terrain=new T.PlaneGeometry(620,820,124,164);
   terrain.rotateX(-Math.PI/2);
   terrain.translate(-100,0,0);
@@ -69,7 +70,10 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
         vec3 v=normalize(cameraPosition-p), l=normalize(sun);
         float specular=max(dot(n,normalize(v+l)),0.);
         float gleam=pow(specular,106.)+.18*pow(specular,25.);
-        c+=vec3(.65,.40,.21)*gleam;
+        float streak=exp(-abs(dot(normalize(sun.xz),vec2(v.z,-v.x)))*21.);
+        float shimmer=.45+.55*pow(.5+.5*sin(q.x*1.18-q.y*.63+t*2.),3.);
+        c+=vec3(.80,.43,.18)*(gleam+streak*shimmer*day*.83);
+        c+=vec3(.07,.13,.13)*smoothstep(.45,1.3,a+b)*smoothstep(5.,38.,d);
         c+=vec3(.12,.16,.15)*(a*b*.12+.22*pow(1.-max(v.y,0.),3.));
         c=mix(c,vec3(.65,.76,.69),(1.-smoothstep(1.,16.,abs(d-2.)))*smoothstep(.35,.94,sin(d*.37+t+sin(q.y*.12)))*.57);
         gl_FragColor=vec4(c*mix(vec3(.20,.28,.46),vec3(1.),day),1.);
@@ -170,7 +174,21 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     prop('cylinder',lighthouse[0]+10,1.15+i*2.3,lighthouse[1],7-i*.43,2.31,7-i*.43,
       i%3===1?0xb15d52:0xebdfc7);
   }
-  prop('cylinder',110,21,-292,5.4,.65,5.4,0x354f59);
+  prop('cylinder',110,21,-292,7,.64,7,0x354f59);
+  const guard=new T.TorusGeometry(3.25,.045,6,44);
+  const railing=new T.MeshStandardMaterial({color:0x303c43,roughness:.4,metalness:.25});
+  for(const level of [21.53,22.13]){
+    const rail=new T.Mesh(guard,railing);
+    rail.rotation.x=-Math.PI/2;
+    rail.position.set(110,level,-292);
+    group.add(rail);
+  }
+  for(let i=0;i<28;i++){
+    const angle=i*Math.PI/14;
+    box(110+Math.cos(angle)*3.25,21.72,-292+Math.sin(angle)*3.25,.052,.85,.052,0x3a4748);
+  }
+  box(106.55,1.08,-292,.08,2.16,1.48,0x55676a);
+  sign(group,'등대 전망대',105.6,2.65,-292,'#ffecbc',.55);
   prop('cylinder',110,22.25,-292,3.7,2.3,3.7,0xefc782,0,0,0,true);
   prop('cone',110,24,-292,5.2,2.65,5.2,0x344852);
   for(const [x,z,label] of coastStops){
@@ -209,6 +227,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     skyMaterial.uniforms.day.value=day;
     water.uniforms.day.value=day;
     water.uniforms.seconds.value=seconds;
+    panorama(seconds,day,player);
     lamp.color.setScalar(.25+(1-day)*.75);
     const natural=day<.20?(epoch%42000)/1000:99;
     const age=Math.min(natural,lastLaunch?Math.max(0,(epoch-lastLaunch)/1000):99);
@@ -229,5 +248,72 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
       sparkGeometry.attributes.color.needsUpdate=true;
     }
     return day;
+  };
+}
+
+function harborDetail(group){
+  const clusters=[];
+  const rockBase=new T.IcosahedronGeometry(1,1);
+  const positions=rockBase.attributes.position;
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+    const facet=.86+.12*Math.sin(x*13.3+y*9.6+z*6.8);
+    positions.setXYZ(i,x*facet,y*facet,z*facet);
+  }
+  rockBase.computeVertexNormals();
+  const rockMaterial=new T.MeshStandardMaterial({roughness:.91,flatShading:true});
+  const dummy=new T.Object3D(),tint=new T.Color();
+  for(const mid of [-272,-142,-24,164,273]){
+    const batch=new T.InstancedMesh(rockBase,rockMaterial,30);
+    for(let i=0;i<30;i++){
+      const z=mid+Math.sin(i*2.57)*23,x=coastShore(z)-7-Math.cos(i*8.3)*4;
+      dummy.position.set(x,.07,z);
+      dummy.scale.set(.38+Math.abs(Math.sin(i*4.4))*1.2,.28+Math.abs(Math.cos(i*1.43))*.61,.43+Math.abs(Math.sin(i*2.3))*.9);
+      dummy.rotation.set(i*.23,i*2.37,-.41*(i%3));
+      dummy.updateMatrix();
+      batch.setMatrixAt(i,dummy.matrix);
+      batch.setColorAt(i,tint.setHex([0x766e6b,0x91877a,0xaa9984,0x6e7475][i%4]));
+    }
+    batch.computeBoundingSphere();
+    clusters.push([batch,coastShore(mid),mid]);
+    group.add(batch);
+  }
+  const sailboat=new T.Group();
+  const hullPoints=new T.Shape();
+  hullPoints.moveTo(0,-3.8);
+  hullPoints.bezierCurveTo(2,-2.55,1.68,1.76,.87,3.45);
+  hullPoints.quadraticCurveTo(0,3.74,-.87,3.45);
+  hullPoints.bezierCurveTo(-1.68,1.76,-2,-2.55,0,-3.8);
+  const hull=new T.Mesh(new T.ExtrudeGeometry(hullPoints,{depth:.58,curveSegments:11,
+    bevelEnabled:true,bevelSize:.11,bevelThickness:.12,bevelSegments:2}),new T.MeshStandardMaterial({color:0xd7ddd3,roughness:.39}));
+  hull.rotation.x=-Math.PI/2;
+  sailboat.add(hull);
+  const mast=new T.Mesh(new T.CylinderGeometry(.045,.084,5.7,10),new T.MeshStandardMaterial({color:0x82614a}));
+  mast.position.set(0,3.14,.1);
+  sailboat.add(mast);
+  const sheet=new T.PlaneGeometry(3.5,5.2,12,11);
+  const cloth=sheet.attributes.position;
+  const sail=new T.Mesh(sheet,new T.MeshStandardMaterial({color:0xf1d6a4,side:T.DoubleSide,roughness:.85}));
+  sail.rotation.y=Math.PI/2;
+  sail.position.set(.09,3.25,-1.55);
+  sailboat.add(sail);
+  group.add(sailboat);
+  const glint=new T.Mesh(new T.SphereGeometry(.19,10,7),new T.MeshBasicMaterial({color:0xffc879}));
+  glint.position.set(110,22.55,-292);
+  group.add(glint);
+  return (seconds,day,player)=>{
+    glint.visible=day<.45;
+    glint.material.color.setHex(Math.sin(seconds*.8)>.9?0xffe5a2:0xe6a860);
+    if(!player) return;
+    for(const [batch,x,z] of clusters) batch.visible=(player.x-x)**2+(player.z-z)**2<182**2;
+    sailboat.visible=player.x>50&&player.z>-44&&player.z<330;
+    if(!sailboat.visible) return;
+    sailboat.position.set(257+Math.sin(seconds*.053)*23,-.57+Math.sin(seconds*1.4)*.15,131+Math.cos(seconds*.053)*68);
+    sailboat.rotation.set(Math.cos(seconds*1.12)*.043,-seconds*.053+.36,Math.sin(seconds*1.62)*.058);
+    for(let i=0;i<cloth.count;i++){
+      const row=Math.floor(i/13)/11,column=i%13/12;
+      cloth.setXYZ(i,-1.75+column*(.15+row*3.35),2.6-row*5.2,Math.sin(row*3+column*3.1+seconds*2)*column*.32);
+    }
+    cloth.needsUpdate=true;
   };
 }

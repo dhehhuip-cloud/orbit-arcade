@@ -21,6 +21,7 @@ export function createSocket({auth,autoConnect=true}){
       if((event==='party-info'||event==='rank'||event==='friends')&&
           (inFlight?.events.some(([kind])=>kind===event)||queue.some(([kind])=>kind===event))) return true;
       queue.push([event,value]);
+      if(!failures) socket.wake();
       return true;
     },
     disconnect(){

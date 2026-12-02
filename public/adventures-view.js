@@ -53,10 +53,10 @@ function makeCrab(stage,box,sign){
     claws.push([claw,side]);
   }
   sign(root,coastCrab.name,0,1.26,0,'#ffe5bc',.59);
-  return time=>{
+  return (time,facing)=>{
     for(const [joint,side,i] of legs) joint.rotation.y=side*Math.sin(time*.005+(i+side)*.9)*.19;
     for(const [joint,side] of claws) joint.rotation.y=side*Math.sin(time*.0038)*.26;
-    root.rotation.y=Math.sin(time*.001)*.27;
+    root.rotation.y=facing==null?Math.sin(time*.001)*.27:facing;
   };
 }
 export function coastSights(stage,box,sign){
@@ -91,11 +91,11 @@ export function coastSights(stage,box,sign){
   }
   const animate=makeCrab(stage,box,sign);
   let last=-Infinity;
-  return (time,p)=>{
+  return (time,p,talking)=>{
     if(time-last>=260){
       regions.forEach(([root,x,z])=>{root.visible=(p.x-x)**2+(p.z-z)**2<186**2;});last=time;
     }
-    if(Math.hypot(p.x-coastCrab.x,p.z-coastCrab.z)<55) animate(time);
+    if(Math.hypot(p.x-coastCrab.x,p.z-coastCrab.z)<55) animate(time,talking===-1?Math.atan2(p.x-coastCrab.x,p.z-coastCrab.z):null);
   };
 }
 
@@ -114,7 +114,14 @@ export function mineScene(stage,box,sign){
     if(i%3===0) walls.push([offset,5.88,z,7.5,1.72,2.2,0x50455b,i*.37]);
     rails.push([0,.06,z,3.4,.12,.28,0x7a5d53]);
   }
+  const mineralSeams=[];
+  for(let i=0;i<86;i++){
+    const side=i%2?1:-1,z=34-i*.82,x=side*(22.1+Math.sin(i*.67)*1.22);
+    const tint=[0xa387a9,0x8e7a9f,0x866b7d,0xb39b8f][i%4];
+    mineralSeams.push([x,.62+Math.abs(Math.cos(i*1.92))*3.14,z,.13+(i%3)*.08,1.15,.28,tint,i*.91]);
+  }
   batch(stage,new T.DodecahedronGeometry(1),walls);
+  batch(stage,new T.OctahedronGeometry(1),mineralSeams);
   batch(stage,new T.BoxGeometry(),supports.concat(rails));
   for(const x of [-.89,.89]) box(stage,x,.082,0,.11,.12,74,0xaea2a1);
   box(stage,mineBench[0],.55,mineBench[1],3.2,1.1,1.45,0x997357);
@@ -124,7 +131,8 @@ export function mineScene(stage,box,sign){
   sign(stage,'심층 광맥',0,3.6,-33,'#d7bcff',.77);
   const models=mineOres.map(([x,z])=>{
     const root=group(stage,x,0,z),colors=[];
-    const rock=add(root,solid(new T.CylinderGeometry(.93,1.2,.30,9),0x574a62),0,.14,0);
+    const rock=add(root,solid(new T.IcosahedronGeometry(1,1),0x645360),0,.08,0);
+    rock.scale.set(1.33,.47,1.2);
     const gem=group(root);
     const crystals=Array.from({length:8},(_,i)=>[Math.cos(i*2.4)*.56,.6+(i%3)*.155,Math.sin(i*2.4)*.56,
       .29+(i%3)*.07,.71+(i%3)*.12,.25+(i%3)*.048,0xe7f6ff,i*.73]);

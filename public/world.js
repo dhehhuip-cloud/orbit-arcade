@@ -22,7 +22,7 @@ export const maps = {
   egg:[[0,0,0,45,55,0x2c3852]],
   arena:[[0,0,0,40,48,0x1d3545]],
   hub: [[0,0,0,27,26,0x394670]],
-  jump: [[0,0,9,7,6,0x6652ad],[-2,.6,3,3.4,3.2,0x8463d7],[1.7,1.2,-1.5,3.5,3.5,0x9a77ec],[-1.9,1.8,-6,3.6,3.6,0xaa81fa],[1,2.4,-11,4.2,3.5,0xa18be6],[4,3,-16,3.05,3,0xb597f1],[0,3.55,-21.5,4.3,3.1,0xbd9cff]],
+  jump: [[0,0,9,7,6,0x6652ad],[-2,.6,3,3.4,3.2,0x8463d7],[1.7,1.2,-1.5,3.5,3.5,0x9a77ec],[-1.9,1.8,-6,3.6,3.6,0xaa81fa],[1,2.4,-11,4.2,3.5,0xa18be6],[4,3,-16,2.8,2.7,0xb597f1],[0,3.55,-21.5,4.3,3.1,0xbd9cff]],
   coins: [[0,0,0,22,20,0x705348]],
   lava: [[0,0,8,7,5,0x853e50],[-3,.5,2,4,4,0xa64b55],[2,1,-2,4,4,0xb44e56],[-1,1.5,-7,4,4,0xc7645e],[2,2,-12,3.7,3.15,0xce7769],[-1.4,2.6,-17.3,3.25,2.8,0xd8816c],[2.4,3.15,-22.6,4.1,3.2,0xe68567]]
 };
@@ -46,6 +46,11 @@ for(let column=0;column<9;column++) {
     coastBuildings.push([x,z,13+(row*7+column*3)%8,7+(column*13+row*17)%14+downtown*45,14+(row*3+column*7)%7]);
   }
 }
+export const lighthouseSteps=[105.5,-292];
+export const lighthouseDeck=[110,-289.72,21.32];
+export const atLighthouseDeck=p=>p.mode==='coast'&&p.y>=lighthouseDeck[2]-.06&&
+  near(p,110,-292,3.32);
+export const lighthouseAction=p=>onCoastFoot(p)&&!p.sitting&&(atLighthouseDeck(p)||near(p,...lighthouseSteps,2.2));
 export const coastPier=(x,z)=>x>=124&&x<=230&&Math.abs(z-112)<=6.8;
 const buildingsByPlot=new Map(coastBuildings.map(building=>{
   const [x,z]=building;
@@ -76,7 +81,9 @@ export const onCoastFoot=p=>p.mode==='coast'&&p.ground&&!p.ride&&!p.passenger&&!
 export const atCafeCounter=p=>onCoastFoot(p)&&!p.sitting&&Math.abs(p.x-cafe.x)<5.5&&
   Math.abs(p.z-cafe.z)<4.2&&near(p,...cafe.counter,3.3);
 export function coastSolid(x,y,z,radius=.34){
-  if(townShops.some(shop=>Math.abs(x-shop.x)<3.8+radius&&Math.abs(z-shop.z)<2.85+radius&&y<4.8)) return true;
+  if(townShops.some(shop=>Math.abs(x-shop.x)<4.3&&Math.abs(z-shop.z)<3.4&&shopWalls.some(
+      ([dx,dz,w,d,h])=>y<h&&Math.abs(x-shop.x-dx)<w/2+radius&&Math.abs(z-shop.z-dz)<d/2+radius))) return true;
+  if(y<21&&Math.hypot(x-110,z+292)<Math.max(1.72,3.38-y*.071)+radius) return true;
   if(Math.abs(x-82)<4+radius&&Math.abs(z-103)<4+radius&&y<6) return true;
   if(Math.abs(x-cafe.x)<7&&Math.abs(z-cafe.z)<6&&
       cafeWalls.some(([dx,dz,w,d,h])=>y<h&&Math.abs(x-cafe.x-dx)<w/2+radius&&Math.abs(z-cafe.z-dz)<d/2+radius)) return true;
@@ -106,7 +113,7 @@ const onPlatform = (p,[x,,z,w,d]) => Math.abs(p.x-x)<=w/2+.16 && Math.abs(p.z-z)
 
 export function spawn(p, mode=p.mode) {
   const [x,y,z]=games[mode].spawn;
-  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null});
+  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null,heldItem:null,itemUse:null});
 }
 
 function stepOnGround(p,dt,floor,canJump=true){
@@ -169,6 +176,13 @@ function stepMovement(p,dt,now) {
     if(!solid.some(rect=>entersProp(rect,p,x,p.z))) p.x=x;
     if(!solid.some(rect=>entersProp(rect,p,p.x,z))) p.z=z;
     stepOnGround(p,dt,0);
+    return null;
+  }
+  if(atLighthouseDeck(p)){
+    const deck=(x,z)=>Math.hypot(x-110,z+292)<3.13&&Math.hypot(x-110,z+292)>2;
+    if(deck(nextX,p.z)) p.x=nextX;
+    if(deck(p.x,nextZ)) p.z=nextZ;
+    stepOnGround(p,dt,lighthouseDeck[2]);
     return null;
   }
   if(p.mode==='coast'||p.mode==='race') {
@@ -291,16 +305,32 @@ function entersProp([cx,cz,w,d,top],p,x,z){
 
 export const townNPCs=[
   {name:'안내원 하루',x:101,z:104,color:0xffb068,line:'바다가 잘 보이는 곳을 찾나요? 선착장에서 걷기부터 해봐요.'},
-  {name:'제빵사 리나',x:108,z:92,color:0xe4868c,line:'오늘은 바닷바람이 좋아요. 산책 전에 따뜻한 빵 한 조각 어때요?'},
-  {name:'꽃집 주인 이안',x:120,z:91,color:0x82c296,line:'노을에 비친 꽃잎은 낮이랑 색이 또 달라요.'},
+  {name:'제빵사 리나',x:108,z:85.25,shop:0,color:0xe4868c,line:'오늘은 바닷바람이 좋아요. 산책 전에 따뜻한 빵 한 조각 어때요?'},
+  {name:'꽃집 주인 이안',x:120,z:84.25,shop:1,color:0x82c296,line:'노을에 비친 꽃잎은 낮이랑 색이 또 달라요.'},
   {name:'부두지기 윤',x:170,z:113,color:0x619ec8,line:'부두 끝에서는 낚싯바늘을 던질 수 있어요.'},
   {name:'등대지기 미라',x:100,z:-284,color:0x9c92ff,line:'등대에서 보는 밤바다는 하루의 끝을 쉬어 가기에 좋아요.'},
+  {name:'카페 직원 새봄',x:136,z:91.45,color:0xf2bd83,line:'어서 오세요. 어떤 음료로 드릴까요?',shop:'cafe'},
+  {name:'낚시용품점 주인 파람',x:150,z:103.25,shop:2,color:0x5587a0,line:'처음 낚시하러 왔나요? 부두 끝에서 낚싯대를 던져 봐요.'},
   {name:'광부 솔',x:83,z:130,color:0xe7ae52,line:'광산 안쪽에서 금빛으로 빛나는 광석을 찾아보세요.'}
 ];
 export const townShops=[
   {name:'하버 베이커리',x:108,z:87,color:0xeca281,item:'꿀버터 스콘',price:20},
-  {name:'파도 꽃방',x:120,z:86,color:0x8eb8a2,item:'노을 꽃다발',price:32}
+  {name:'파도 꽃방',x:120,z:86,color:0x8eb8a2,item:'노을 꽃다발',price:32},
+  {name:'수평선 낚시용품점',x:150,z:105,color:0x91aece,item:'유리 찌 기념품',price:25}
 ];
+export const shopWalls=[
+  [-3.8,0,.22,5.7,3.4],[3.8,0,.22,5.7,3.4],[0,-2.85,7.6,.22,3.4],
+  [-2.48,2.85,2.64,.22,3.4],[2.48,2.85,2.64,.22,3.4],[0,-1,4.3,.63,1.1]
+];
+export const atShopCounter=(p,shop)=>onCoastFoot(p)&&!p.sitting&&Math.abs(p.x-shop.x)<2.7&&
+  p.z>shop.z-.65&&p.z<shop.z+2.55;
+export const canTalkTo=(p,npc)=>near(p,npc.x,npc.z,3.65)&&
+  (npc.shop==='cafe'?atCafeCounter(p):Number.isInteger(npc.shop)?atShopCounter(p,townShops[npc.shop]):p.y<5);
+export const inventoryItems=[
+  ...cafeMenu.map(drink=>({...drink,use:'drink'})),
+  ...townShops.map((shop,index)=>({name:shop.item,price:shop.price,use:index===0?'eat':null}))
+];
+export const itemUseDuration=1700;
 export const coastHouseDoor=[82,108];
 export const mineDoor=[83,135];
 export const houseExit=[0,9];
@@ -355,7 +385,7 @@ export function arenaRay(x,y,z,yaw,pitch,target,maxRange=52){
 }
 
 export const metroLimit=180000;
-export const lavaLimit=31000;
+export const lavaLimit=29000;
 export const coastCrab={name:'해변 꽃게 모래',x:129,z:145,color:0xe56766,
   lines:[
     '안녕, 나는 해변 꽃게 모래야. 조개가 반짝이는 길을 찾아봐!',

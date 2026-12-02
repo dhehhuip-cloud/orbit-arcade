@@ -1,5 +1,6 @@
 import * as T from './three.js';
-import {townNPCs,townShops,coastHouseDoor,mineDoor,houseExit,mineExit,mineOres,eggSites,eggNest,eggHatchlings,
+import {coastShops,coastTownPeople} from './coast-buildings.js';
+import {townNPCs,canTalkTo,lighthouseAction,atLighthouseDeck,coastHouseDoor,mineDoor,houseExit,mineExit,mineOres,eggSites,eggNest,eggHatchlings,
   arenaWalls,arenaBots,arenaSize,coastStops,coastHeight,near,onCoastFoot,cafe,teleportCost,petCost,coastCrab,
   oreTiers,pickaxes,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe} from './world.js';
 import {coastSights,mineScene,eggScene,bindNpcVoice} from './adventures-view.js';
@@ -70,23 +71,7 @@ export function animatePet(pet,time,speed,standing){
 
 export function buildExpansion(stage,mode,box,sign){
   if(mode==='coast'||mode==='race'){
-    for(const [i,shop] of townShops.entries()){
-      const root=groupAt(stage,shop.x,coastHeight(shop.x,shop.z),shop.z);
-      box(root,0,1.75,0,7.6,3.5,5.7,shop.color);
-      box(root,0,3.69,0,8.3,.36,6.5,0x324551);
-      box(root,0,2.25,3.37,8.1,.2,1.6,0xffe8c1);
-      for(let stripe=0;stripe<8;stripe++){
-        box(root,-3.55+stripe*1.01,2.2,3.4,.71,.13,1.5,stripe%2?shop.color:0xffeed1);
-      }
-      for(const side of [-1,1]){
-        box(root,side*2.2,1.47,2.88,2.23,1.58,.09,0x3f6670);
-        box(root,side*2.2,1.45,2.96,1.95,.07,.09,0xffddb2);
-        box(root,side*3.3,.24,3.31,.63,.48,.63,0x8d5f54);
-        orb(root,side*3.3,.66,3.32,.32,.37,.32,i===0?0x76a47f:0xb8a4ca);
-      }
-      box(root,0,1.1,2.89,1.27,2.2,.09,0x494350);
-      sign(root,shop.name,0,3.08,2.94,'#ffecd6',.67);
-    }
+    const animateShops=coastShops(stage,box,sign);
     const [x,z]=coastHouseDoor;
     const house=groupAt(stage,x,0,z-5);
     box(house,0,2,0,8,4,8,0xf0d5b4);
@@ -109,19 +94,8 @@ export function buildExpansion(stage,mode,box,sign){
     }
     box(entrance,0,1.2,.55,3.4,2.4,.21,0x272436);
     sign(entrance,'코인 노다지',0,3.1,-.4,'#ffe0a4',.66);
-    if(mode==='race') return;
-    for(const npc of townNPCs){
-      const root=groupAt(stage,npc.x,coastHeight(npc.x,npc.z),npc.z);
-      box(root,0,.82,0,.53,.65,.38,npc.color);
-      orb(root,0,1.37,0,.265,.282,.225,0xffdbba);
-      orb(root,0,1.56,-.037,.27,.12,.236,0x523e4c);
-      for(const side of [-1,1]){
-        box(root,side*.18,.25,0,.16,.49,.24,0x46516a);
-        box(root,side*.349,.77,0,.14,.4,.17,npc.color);
-        box(root,side*.085,1.39,.213,.037,.045,.012,0x342d3c);
-      }
-      sign(root,npc.name,0,1.94,0,'#fff3d2',.49);
-    }
+    if(mode==='race') return animateShops;
+    const animatePeople=coastTownPeople(stage,sign);
     for(let i=0;i<12;i++){
       const x=91+i*3.2,z=125+Math.sin(i)*2;
       orb(stage,x,.39,z,.60,.45,.52,i%3?0x5e9579:0x789b66);
@@ -129,7 +103,12 @@ export function buildExpansion(stage,mode,box,sign){
         orb(stage,x+Math.cos(flower*2)*.33,.66+flower*.035,z+Math.sin(flower*2)*.31,.115,.11,.115,i%2?0xedba87:0xe59aab);
       }
     }
-    return coastSights(stage,box,sign);
+    const animateSights=coastSights(stage,box,sign);
+    return (time,player,talking)=>{
+      animateShops(time,player);
+      animatePeople(time,player,talking);
+      animateSights(time,player,talking);
+    };
   }
   if(mode==='house') sign(stage,'솔라 만으로',0,2.48,8.7,'#fbe8c8',.68);
   if(mode==='mine') return mineScene(stage,box,sign);
@@ -215,7 +194,7 @@ function friendPortrait(person,action){
   return portrait;
 }
 
-export function bindExpansion(socket,{clearControls,releasePointer,applySettings,firstPerson,friendList,friendJoined}){
+export function bindExpansion(socket,{clearControls,releasePointer,applySettings,firstPerson,friendList,friendJoined,showConversation}){
   const dialog=el('expansion-dialog'),content=el('expansion-content');
   const interaction=el('expansion-interact'),legends=el('arena-controls');
   const speech=el('town-speech');
@@ -415,7 +394,13 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
     nextSpeech=hideSpeech+10000+Math.random()*14000;
     voice.play(speaker,line);
   };
-  socket.on('npc-line',({speaker,line})=>showDialogue(speaker,line));
+  socket.on('npc-line',data=>{
+    if(world!=='coast') return;
+    nextSpeech=Date.now()+30000;
+    speech.hidden=true;
+    showConversation(data);
+    voice.play(data.speaker,data.line);
+  });
   eggDrop.onclick=()=>socket.emit('egg-drop');
   interaction.onclick=use;
   let getAim;
@@ -431,12 +416,12 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
   addEventListener('keydown',unlockMusic);
   function findAction(p){
     if(onCoastFoot(p)&&!p.sitting){
+      if(lighthouseAction(p)) return ['lighthouse',null,atLighthouseDeck(p)?'등대 아래로 내려가기':'등대 전망대에 오르기'];
       if(near(p,...coastHouseDoor,3)) return ['town-door',null,'집으로 들어가기'];
       if(near(p,...mineDoor,3)) return ['town-door',null,'광산으로 들어가기'];
-      const shop=townShops.findIndex(item=>near(p,item.x,item.z+4,3.3));
-      if(shop>=0&&!(account.town_goods&(1<<shop))) return ['town-shop',shop,townShops[shop].item+' · '+townShops[shop].price+'코인'];
-      if(near(p,coastCrab.x,coastCrab.z,3.7)) return ['town-talk',-1,'모래와 대화'];
-      const npc=townNPCs.findIndex(person=>near(p,person.x,person.z,3.6));
+
+      if(near(p,coastCrab.x,coastCrab.z,3.7)) return ['town-talk',-1,'해변 꽃게와 대화'];
+      const npc=townNPCs.findIndex(person=>canTalkTo(p,person));
       if(npc>=0) return ['town-talk',npc,townNPCs[npc].name+'와 대화'];
     }
     if(p.mode==='house'&&near(p,...houseExit,2)) return ['town-door',null,'솔라 만으로 나가기'];
@@ -461,7 +446,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
     }
     return null;
   }
-  return {open,openFriend,friendPortrait,settings,
+  return {open,stopVoice:()=>voice.stop(),openFriend,friendPortrait,settings,
     social(data){
       if(JSON.stringify(data)===JSON.stringify(roster)) return;
       roster=data;

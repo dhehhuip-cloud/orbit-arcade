@@ -25,6 +25,7 @@ const publicPlayer=(p,now,sampledAt=now)=>({
   id:p.id,name:p.name,color:p.color,mode:p.mode,x:p.x,y:p.y,z:p.z,mask:p.mask,won:p.won,vy:p.vy,ground:p.ground,started:p.started,ack:p.ack??0,
   ...experienceState(p,now),
   ...socialState(p,now),
+  heldItem:p.heldItem?.item??null,itemUseAt:p.itemUse?.at??0,
   pet:p.pet,arenaTeam:p.arena?.team,arenaBeam:p.arena?.beam,eggCarry:p.eggCarry,
   time:p.mode==='lava'?Math.max(0,Math.ceil((lavaLimit-now+p.started)/1000)):0,
   hatch_rig:p.hatch_rig,egg_collection:p.egg_collection
@@ -127,7 +128,7 @@ async function sync(data,db,request,remote) {
   const equipRace=()=>{if(p.mode==='race') p.ride=[4,3,2,1].find(i=>(p.vehicles??0)&(1<<(i-1)))??0;};
   const restart=()=>{
     const mode=p.mode;
-    if(!['jump','lava','race','coins','explore','metro','egg'].includes(mode)) return;
+    if(!['coast','house','mine','jump','lava','race','coins','explore','metro','egg'].includes(mode)) return;
     enter(p,mode,Math.max(now,p.started+1)+(mode==='race'?3000:0));
     equipRace();
   };
@@ -288,6 +289,7 @@ async function sync(data,db,request,remote) {
         events.push(['party',await partyInfo(query,account,party,now,room)]);
       }
       const context={p,account,query,now,events,notice,refresh,win,houseOwner,room,switchWorld,writes};
+      await inventoryAction(event,value,context);
       await townAction(event,value,context);
       await adventureAction(event,value,{...context,room});
       await handleFriends(event,value,{...context,db,signed:true,joinFriend});
@@ -312,6 +314,7 @@ async function sync(data,db,request,remote) {
         }
       }
     }
+    if(p.itemUse) await finishItemUse(p,query,account,events,now);
     if(p.mode==='arena'){
       await updateArena({p,query,db,account,now,room,switchWorld,notice,writes});
     }

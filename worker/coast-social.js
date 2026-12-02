@@ -51,24 +51,17 @@ async function coastSocialAction(event,value,{p,account,query,now,events,notice,
   }
   if(event==='cafe-order'&&Array.isArray(value)){
     const [item,receipt]=value;
-    if(!Number.isInteger(item)||!cafeMenu[item]||typeof receipt!=='string'||!sessionFormat.test(receipt)) return;
+    if(!Number.isInteger(item)||!inventoryItems[item]||typeof receipt!=='string'||!sessionFormat.test(receipt)) return;
     const existing=await query('SELECT item FROM orbit_cafe_orders WHERE owner=? AND receipt=?',account,receipt).first();
     if(existing){
-      events.push(['cafe-order',{receipt,ok:true}]);
-      return notice(cafeMenu[existing.item].name+' 주문 완료');
+      events.push(['cafe-order',{receipt,ok:existing.item===item}]);
+      return sendInventory(query,account,events);
     }
-    if(!atCafeCounter(p)){
+    if(!(item<cafeMenu.length?atCafeCounter(p):atShopCounter(p,townShops[item-cafeMenu.length]))){
       events.push(['cafe-order',{receipt,ok:false}]);
-      return notice('카페 안 카운터에서 주문해 주세요.');
+      return notice('가게 안 카운터에서 주문해 주세요.');
     }
-    const drink=cafeMenu[item];
-    const order=await query(`INSERT OR IGNORE INTO orbit_cafe_orders(owner,receipt,item,price,placed)
-      SELECT id,?,?,?,? FROM profiles WHERE id=? AND coins>=?`,
-      receipt,item,drink.price,now,account,drink.price).run();
-    await refresh();
-    const accepted=order.meta.changes||await query('SELECT 1 FROM orbit_cafe_orders WHERE owner=? AND receipt=?',account,receipt).first();
-    events.push(['cafe-order',{receipt,ok:!!accepted}]);
-    notice(accepted?drink.name+' 주문 완료 · '+drink.price+'코인':'코인이 부족해요.');
+    await buyInventory(account,query,events,refresh,notice,item,receipt,now);
   }
   if(event==='high-five'&&p.mode!=='hub'&&!p.ride&&!p.passenger&&!p.sitting&&p.ground&&
       typeof value==='string'&&sessionFormat.test(value)&&value!==p.id){

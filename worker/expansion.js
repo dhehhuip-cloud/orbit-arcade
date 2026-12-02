@@ -42,6 +42,11 @@ async function townAction(event,value,ctx){
     relocate(p,x,coastHeight(x,z),z,now);
     return notice(coastStops[value][2]+' 도착');
   }
+  if(event==='lighthouse'&&lighthouseAction(p)){
+    if(atLighthouseDeck(p)) relocate(p,lighthouseSteps[0],0,lighthouseSteps[1],now);
+    else relocate(p,lighthouseDeck[0],lighthouseDeck[2],lighthouseDeck[1],now);
+    return;
+  }
   if(event==='town-door'){
     if(onCoastFoot(p)&&!p.sitting&&near(p,...coastHouseDoor,3)) return switchWorld('house');
     if(onCoastFoot(p)&&!p.sitting&&near(p,...mineDoor,3)) return switchWorld('mine');
@@ -52,36 +57,23 @@ async function townAction(event,value,ctx){
     }
     return;
   }
-  if(event==='town-talk'&&onCoastFoot(p)&&!p.sitting&&Number.isInteger(value)){
+  if((event==='town-talk'||event==='town-quest')&&onCoastFoot(p)&&!p.sitting&&Number.isInteger(value)){
     const npc=value===-1?coastCrab:townNPCs[value];
-    if(!npc||!near(p,npc.x,npc.z,4)) return;
-    let line=value===-1?(p.story===1?crabQuestLines[0]:coastCrab.lines[Math.floor(Math.random()*coastCrab.lines.length)]):npc.line;
-    if(value===-1&&p.story===0){
-      const start=await query('UPDATE profiles SET story=1 WHERE id=? AND story=0',account).run();
-      if(start.meta.changes) line=crabQuestLines[0];
+    if(!npc||!canTalkTo(p,npc)) return;
+    const stage=p.story??0;
+    const quest=value===-1&&(stage===0||stage===2)||value===4&&stage===1;
+    let line=value===-1?coastCrab.lines[Math.floor(Math.random()*coastCrab.lines.length)]:npc.line;
+    if(event==='town-quest'){
+      if(!quest) return;
+      const reward=stage===2?60:0;
+      const advanced=await query('UPDATE profiles SET story=story+1,coins=coins+? WHERE id=? AND story=?',
+        reward,account,stage).run();
       await refresh();
+      if(advanced.meta.changes){
+        line=stage===1?'오늘 밤 별이 수평선까지 내려왔어요. 해변 꽃게 모래에게 이 소식을 전해 주세요.':crabQuestLines[stage];
+      }
     }
-    if(value===4&&p.story===1){
-      await query('UPDATE profiles SET story=2 WHERE id=? AND story=1',account).run();
-      await refresh();
-      line='오늘 밤 별이 수평선까지 내려왔어요. 해변 꽃게 모래에게 이 소식을 전해 주세요.';
-    }
-    if(value===-1&&p.story===2){
-      const done=await query('UPDATE profiles SET story=3,coins=coins+60 WHERE id=? AND story=2',account).run();
-      await refresh();
-      if(done.meta.changes) line=crabQuestLines[2];
-    }
-    events.push(['npc-line',{speaker:npc.name,line}]);
-    return;
-  }
-  if(event==='town-shop'&&onCoastFoot(p)&&!p.sitting&&Number.isInteger(value)){
-    const item=townShops[value];
-    if(!item||!near(p,item.x,item.z+4,4)) return;
-    const bit=1<<value;
-    const bought=await query('UPDATE profiles SET coins=coins-?,town_goods=town_goods|? WHERE id=? AND (town_goods&?)=0 AND coins>=?',
-      item.price,bit,account,bit,item.price).run();
-    await refresh();
-    return notice(bought.meta.changes?item.item+' 구매 완료':p.town_goods&bit?'소장품으로 갖고 있어요.':'코인이 부족해요.');
+    events.push(['npc-line',{speaker:npc.name,line,npc:value,quest:event==='town-talk'&&quest,cafe:npc.shop==='cafe',shop:Number.isInteger(npc.shop)?npc.shop:null}]);
   }
 }
 

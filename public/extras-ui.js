@@ -1,4 +1,4 @@
-import {games,vehicles,fishSpecies,near,fishingPier,secrets,raceRoute,coastStops,metroClues,metroGates,metroLimit,houseSofa,cafeMenu,coastSeats,atCafeCounter,onCoastFoot} from './world.js';
+import {inventoryItems,townShops,atShopCounter,games,vehicles,fishSpecies,near,fishingPier,secrets,raceRoute,coastStops,metroClues,metroGates,metroLimit,houseSofa,cafeMenu,coastSeats,atCafeCounter,onCoastFoot} from './world.js';
 import {achievements,bestSplits,raceTime} from './journal.js';
 const el=id=>document.getElementById(id);
 function updateLabel(id,value){
@@ -65,13 +65,14 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     return players.filter(p=>p.id!==player.id&&canGesture(p)&&near(player,p.x,p.z,2.5)&&Math.abs(player.y-p.y)<=.8)
       .sort((a,b)=>Number(b.highFiveWant===player.id)-Number(a.highFiveWant===player.id));
   }
+  const shopView=()=>view==='cafe'||view.startsWith('shop-');
   function sendOrder(){
     send('cafe-order',[order.item,order.receipt]);
     clearTimeout(orderRetry);
     orderRetry=setTimeout(()=>{
       if(!order) return;
       order.retry=true;
-      if(view==='cafe'){
+      if(shopView()){
         status.textContent='응답을 기다리고 있어요. 같은 주문을 다시 확인할 수 있어요.';
         render();
       }
@@ -96,16 +97,19 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
       const driver=players.find(p=>p.ride===4&&p.id!==player?.id&&player&&near(player,p.x,p.z,4));
       if(driver) rows.push(button(driver.name+'의 조수석 타기',()=>send('passenger',driver.id)));
       content.replaceChildren(text('보유 코인 '+(account.coins??0)),...rows);
-    }else if(view==='cafe'){
-      el('extras-title').textContent='솔라 해변 카페';
-      const rows=cafeMenu.map((drink,item)=>{
+    }else if(shopView()){
+      const shop=view==='cafe'?null:townShops[Number(view.slice(5))];
+      el('extras-title').textContent=shop?.name??'솔라 해변 카페';
+      const rows=inventoryItems.flatMap((drink,item)=>{
+        if(shop?item!==cafeMenu.length+townShops.indexOf(shop):item>=cafeMenu.length) return [];
+
         const option=button(drink.price+'코인 주문',()=>{
           order={item,receipt:crypto.randomUUID()};
           status.textContent='주문 확인 중…';
           sendOrder();
           render();
         });
-        option.disabled=!!order||!player||!atCafeCounter(player)||(account.coins??0)<drink.price;
+        option.disabled=!!order||!player||!(shop?atShopCounter(player,shop):atCafeCounter(player))||(account.coins??0)<drink.price;
         const row=document.createElement('div');
         row.className='extras-row';
         row.append(text(drink.name),option);
@@ -229,7 +233,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     if(order?.receipt!==receipt) return;
     clearTimeout(orderRetry);
     order=null;
-    if(view==='cafe') render();
+    if(shopView()) render();
   });
   el('fish-cast').onclick=()=>send('fish');
   el('firework-launch').onclick=()=>send('firework');
@@ -282,7 +286,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
       el('case-notes').textContent='';
     }
     const counterChanged=atCafeCounter(p)!==(player&&atCafeCounter(player));
-    if(worldChanged&&dialog.open&&(view==='cafe'||view==='gestures')) dialog.close();
+    if(worldChanged&&dialog.open&&(shopView()||view==='gestures')) dialog.close();
     const vehicleChanged=p.ride!==player?.ride||p.passenger!==player?.passenger;
     const houseChanged=p.decor!==player?.decor;
     player=p;
@@ -302,7 +306,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     const newGestureKey=JSON.stringify([!!canGesture(p),targets.map(target=>[target.id,target.highFiveWant])]);
     if(view==='gestures'&&gestureKey!==newGestureKey) render();
     gestureKey=newGestureKey;
-    if(view==='cafe'&&counterChanged) render();
+    if(shopView()&&counterChanged) render();
     for(const [id,side] of [['signal-left',-1],['signal-right',1]]){
       const control=el(id);
       control.hidden=p.ride!==4;
@@ -344,7 +348,8 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     if(!race&&p.won) updateLabel('finish-note','코인 25개 획득');
   }
   return {
-    profile(value){account=value;if(dialog.open&&(view==='garage'||view==='fishing'||view==='cafe'||view==='journal')) render();},
+    open,
+    profile(value){account=value;if(dialog.open&&(view==='garage'||view==='fishing'||shopView()||view==='journal')) render();},
     notice(value){if(dialog.open) status.textContent=value;el('experience-notice').textContent=value;},
     update,key,
     objective(p){

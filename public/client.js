@@ -7,6 +7,7 @@ import {motionDiagnostics} from './diagnostics.js';
 import {bindExperiences} from './extras-ui.js';
 import {buildCoastSocial} from './coast-social.js';
 import {bindCoastAudio} from './coast-audio.js';
+import {inventoryItems,coastCrab,townNPCs,coastHeight as dialogueFloor} from './world.js';
 import {addAvatarLimbs,animateAvatar} from './avatar-actions.js';
 import {buildExpansion,bindExpansion,createPet,animatePet} from './expansion.js';
 import {eggModel} from './adventures-view.js';
@@ -24,6 +25,7 @@ const palette=wardrobe.map(item=>item.color);
 const chars=new Map();
 const pressed=new Set();
 const touchInput=bindTouchInput(el('touch'),()=>{jumpQueued=true;});
+el('touch').addEventListener('pointerdown',()=>socket.wake());
 let id,mode,profile={},people=[],nearest,panel='room',panelData=[];
 let selected, predicted, lastFrame, jumpQueued=false,drawExpansion,priorArenaView;
 let pending=[], sequence=0, elapsedFrame=0;
@@ -81,6 +83,7 @@ const world=document.querySelector('.world');
 const catalog=el('catalog');
 const wardrobeScreen=el('wardrobe-screen');
 const preview=el('avatar-preview');
+let conversation=null;
 let outfit=0, previewAvatar, previewYaw=.45, firstPerson=false, yaw=0, pitch=-.17;
 let beaconMarkers=[], lastTravel,lastFriend,lastFriendRoster='';
 const map=el('explore-map');
@@ -163,6 +166,17 @@ try {
   el('objective').textContent='이 브라우저에서 WebGL을 사용할 수 없어요.';
 }
 const camera=new T.PerspectiveCamera(66,1,.07,270);
+scene.add(camera);
+const heldStyle=new T.MeshStandardMaterial({color:0xffdca6,roughness:.38});
+const heldCup=new T.Mesh(new T.CylinderGeometry(.068,.052,.145,16),heldStyle);
+const heldRim=new T.Mesh(new T.TorusGeometry(.067,.009,6,16),heldStyle);
+heldRim.rotation.x=Math.PI/2;
+heldRim.position.y=.074;
+heldCup.add(heldRim);
+const heldFood=new T.Mesh(new T.DodecahedronGeometry(.073),new T.MeshStandardMaterial({color:0xbb8148,roughness:.85}));
+heldFood.scale.y=.58;
+camera.add(heldCup,heldFood);
+heldCup.visible=heldFood.visible=false;
 let targetFov=camera.fov;
 scene.add(new T.HemisphereLight(0xdbdeff,0x70577b,2.2));
 const light=new T.DirectionalLight(0xffdfcc,2.2);
@@ -262,6 +276,11 @@ function syncScreens(){
   resize();
 }
 function build(next) {
+  closeConversation();
+  if(el('world-menu').open) el('world-menu').close();
+  el('item-bar').hidden=next!=='coast';
+  heldItem=null;
+  drawBag();
   dispose(scenery);
   for(const avatar of chars.values()) dispose(avatar.root);
   chars.clear();
@@ -436,9 +455,12 @@ function makeAvatar(p,stage=scene,showName=true) {
   const root=new T.Group();
   const shell=new T.Group();
   root.add(shell);
-  const body=box(shell,0,.79,0,.66,.64,.39,palette[p.color]);
-  box(shell,0,1.29,0,.59,.45,.5,0xf7dfc7);
-  box(shell,0,1.55,0,.62,.12,.52,0x313353);
+  const body=mesh(shell,new T.CapsuleGeometry(.31,.11,6,14),palette[p.color],0,.80,0);
+  body.scale.z=.68;
+  const head=mesh(shell,new T.SphereGeometry(.30,17,12),0xf7dfc7,0,1.32,.01);
+  head.scale.set(.98,.86,.89);
+  const hair=mesh(shell,new T.SphereGeometry(.31,17,9,0,Math.PI*2,0,1.35),0x303141,0,1.33,-.02);
+  hair.scale.set(1,.89,.94);
   const limbs=addAvatarLimbs(shell,box,palette[p.color]);
   for(const x of [-.17,.17]) box(shell,x*.76,1.33,.255,.058,.062,.018,0x333451);
   if(p.color===4) {
@@ -474,6 +496,7 @@ const objectives={hub:'포털에 가까이 가거나 미니게임을 선택하�
 socket.on('welcome',data=>{
   id=data.id;
   socket.emit('friends');
+  socket.emit('inventory');
   if(lastFriend) socket.emit('friend-join',lastFriend);
   else if(lastTravel&&lastTravel!=='hub') socket.emit('travel',lastTravel);
 });
@@ -501,11 +524,14 @@ socket.on('state',list=>{
   if(!mine) return;
   const received=performance.now();
   const sameWorld=list.filter(p=>p.mode===mine.mode);
+  el('world-menu-count').textContent=sameWorld.length+'명 접속 중';
+
   motionClock.observe(mine.serverTime,received);
   const syncTime=motionClock.now(received);
   const changed=mine.mode!==mode||mine.instance!==instance;
   instance=mine.instance??'';
   if(changed) build(mine.mode);
+  if(heldItem!==mine.heldItem){heldItem=mine.heldItem;drawBag();}
   if(!predicted||predicted.started!==mine.started) {
     predicted={...mine};
     visualOffset.set(0,0,0);
@@ -779,6 +805,15 @@ addEventListener('keydown',e=>{
   if(fallbackLook&&e.code==='Escape'){releasePointer();return;}
   if(e.target===chatInput&&e.code==='Escape'){toggleChat(false);return;}
   if(e.target.matches('input,textarea,select')) return;
+  if(conversation){
+    if(e.code==='Escape'){e.preventDefault();closeConversation();}
+    return;
+  }
+  if(!photo&&e.code==='Escape'){showWorldMenu();return;}
+  if(!e.repeat&&!photo&&mode==='coast'){
+    if(/^Digit[0-9]$/.test(e.code)){e.preventDefault();equipSlot((Number(e.code.at(-1))+9)%10);return;}
+    if(e.code==='KeyF'&&!predicted?.castAt&&inventoryItems[heldItem]?.use){useHeldItem();return;}
+  }
   if(!photo&&e.code==='Enter'&&!e.target.matches('button,summary')){
     e.preventDefault();
     toggleChat(true,true);
@@ -794,6 +829,7 @@ addEventListener('keydown',e=>{
   if(['ArrowUp','ArrowLeft','ArrowRight','ArrowDown','Space'].includes(key)) {
     e.preventDefault();
     pressed.add(key);
+    if(!e.repeat) socket.wake();
     if(key==='Space'&&!e.repeat) jumpQueued=true;
   }
 });
@@ -996,8 +1032,95 @@ function setPhoto(active=!photo){
 const environmentAudio=bindCoastAudio(el('coast-audio'));
 bindReleaseNotes(releasePointer);
 const extra=bindExperiences(socket,{releasePointer,clearControls,photoMode:setPhoto});
+const menu=el('world-menu');
+const bagButtons=Array.from({length:10},(_,slot)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.onclick=()=>equipSlot(slot);
+  el('item-slots').append(button);
+  return button;
+});
+let bag=[],heldItem=null;
+function drawBag(){
+  bagButtons.forEach((button,slot)=>{
+    const current=bag.find(entry=>entry.slot===slot);
+    const item=current&&inventoryItems[current.item];
+    const key=(slot+1)%10;
+    button.textContent=item?key+' · '+item.name+(current.quantity>1?' ×'+current.quantity:''):String(key);
+    button.title=item?.name??'빈 슬롯';
+    button.setAttribute('aria-pressed',String(!!current&&current.item===heldItem));
+  });
+  el('item-use').hidden=!inventoryItems[heldItem]?.use;
+  el('item-use').textContent=inventoryItems[heldItem]?.use==='eat'?'먹기 [F]':'마시기 [F]';
+}
+function equipSlot(slot){socket.emit('equip',slot);viewport.focus({preventScroll:true});}
+function useHeldItem(){socket.emit('item-use');viewport.focus({preventScroll:true});}
+socket.on('inventory',items=>{bag=items;drawBag();});
+el('item-use').onclick=useHeldItem;
+world.append(el('world-interactions'));
+el('world-menu-tools').append(el('experience-actions'),el('view-toggle'),el('shift-lock'),el('fullscreen'));
+function showWorldMenu(){
+  clearControls();
+  releasePointer();
+  el('world-menu-id').textContent='@'+username;
+  el('world-menu-reset').hidden=mode==='arena';
+  menu.showModal();
+}
+el('world-menu-open').onclick=showWorldMenu;
+el('world-menu-resume').onclick=()=>menu.close();
+el('world-menu-reset').onclick=()=>{socket.emit('retry');menu.close();};
+el('world-menu-leave').onclick=()=>{menu.close();travel('hub');};
+el('world-menu-settings').onclick=()=>{menu.close();expansion.open('settings');};
+menu.addEventListener('click',event=>{
+  if(event.target.closest('#experience-actions button')) menu.close();
+});
+menu.addEventListener('close',()=>{if(!document.querySelector('dialog[open]')) viewport.focus({preventScroll:true});});
+const conversationCard=el('npc-dialogue');
+let lineTimer=0;
+function closeConversation(){
+  if(!conversation) return;
+  clearInterval(lineTimer);
+  yaw=conversation.yaw;
+  pitch=conversation.pitch;
+  if(firstPerson!==conversation.firstPerson) toggleView();
+  conversation=null;
+  conversationCard.hidden=true;
+  world.classList.remove('npc-conversation');
+  expansion.stopVoice();
+  viewport.focus({preventScroll:true});
+}
+el('npc-close').onclick=closeConversation;
+function showConversation({speaker,line,npc,quest,cafe,shop}){
+  if(mode!=='coast'||!predicted) return;
+  const target=npc===-1?coastCrab:townNPCs[npc];
+  if(!target) return;
+  if(!conversation){
+    conversation={yaw,pitch,firstPerson};
+    clearControls();
+    releasePointer();
+    if(!firstPerson) toggleView();
+    world.classList.add('npc-conversation');
+  }
+  conversation.target=target;
+  conversation.npc=npc;
+  conversationCard.hidden=false;
+  el('npc-speaker').textContent=speaker;
+  el('npc-quest').hidden=!quest;
+  el('npc-quest').onclick=()=>{el('npc-quest').hidden=true;socket.emit('town-quest',npc);};
+  el('npc-shop').hidden=!cafe&&shop==null;
+  el('npc-shop').onclick=()=>{closeConversation();extra.open(cafe?'cafe':'shop-'+shop);};
+  clearInterval(lineTimer);
+  const output=el('npc-line');
+  output.textContent='';
+  let position=0;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){output.textContent=line;return;}
+  lineTimer=setInterval(()=>{
+    output.textContent=line.slice(0,++position);
+    if(position>=line.length) clearInterval(lineTimer);
+  },29);
+}
 const expansion=bindExpansion(socket,{
-  releasePointer,clearControls,
+  releasePointer,clearControls,showConversation,
   applySettings(){
     for(const avatar of chars.values()) avatar.tag?.scale.set(3.8*expansion.settings.nick,.71*expansion.settings.nick,1);
     if(renderer&&renderer.getPixelRatio()>resolutionCap()) renderer.setPixelRatio(resolutionCap());
@@ -1258,7 +1381,7 @@ if(renderer) {
         animateVehicle(avatar.vehicle,pose,speed,angularSpeed,dt,actionTime,coastDay);
       }else avatar.carHeading=undefined;
     }
-    if(predicted){environmentAudio.update(predicted,time);drawExpansion?.(serverTime,predicted);}
+    if(predicted){environmentAudio.update(predicted,time);drawExpansion?.(serverTime,predicted,conversation?.npc);}
     el('crosshair').classList.toggle('pulse-hit',mode==='arena'&&serverTime-(predicted?.arena?.hitAt??0)<210);
     expansion.draw();
     const mine=predicted||chars.get(id)?.root.position;
@@ -1306,7 +1429,26 @@ if(renderer) {
       previousView=firstPerson;
       if(mode==='house'&&!photo&&!firstPerson) look.copy(anchor).addScaledVector(forward,2.35);
       else look.copy(camera.position).add(forward);
+      if(conversation){
+        const {target:npc,npc:index}=conversation;
+        camera.position.set(display.x,display.y+(index===-1?1.10:1.49),display.z);
+        look.set(npc.x,dialogueFloor(npc.x,npc.z)+(index===-1?.64:1.32),npc.z);
+        const dx=look.x-camera.position.x,dz=look.z-camera.position.z;
+        look.x-=dz*.28;
+        look.z+=dx*.28;
+      }
       camera.lookAt(look);
+      const showingItem=firstPerson&&!conversation&&!photo&&!mine.ride&&!mine.passenger;
+      const eating=mine.heldItem===3;
+      heldCup.visible=showingItem&&mine.heldItem!=null&&mine.heldItem<3;
+      heldFood.visible=showingItem&&eating;
+      if(heldCup.visible||heldFood.visible){
+        const duration=serverTime-(mine.itemUseAt||0);
+        const lift=T.MathUtils.smoothstep(duration,0,430)*(1-T.MathUtils.smoothstep(duration,1290,1700));
+        const model=eating?heldFood:heldCup;
+        model.position.set(.245-lift*.11,-.265+lift*.145,-.49+lift*.115);
+        model.rotation.x=lift*.49;
+      }
       if(mode==='coast') updateDistrict(mine);
       if(mode==='explore'){
         mapPlayer.style.left=(50+mine.x/144*100)+'%';
@@ -1386,7 +1528,7 @@ function setAccount(next){
     for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     lastTravel=lastFriend=null;
     lastFriendRoster='';
-    people=[];panelData=[];profile={};
+    people=[];panelData=[];profile={};bag=[];heldItem=null;drawBag();
     el('name').value='';
     el('credits').textContent='◈ 0';
     el('wardrobe-screen').hidden=true;

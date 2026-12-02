@@ -9,10 +9,15 @@ export function addAvatarLimbs(shell,box,color){
     shoulder.position.set(side*.43,1.06,0);
     shell.add(hip,shoulder);
     hip.add(knee);
-    box(hip,0,-.115,0,.25,.235,.35,0x272946);
-    box(knee,0,-.115,0,.23,.235,.33,0x272946);
-    box(shoulder,0,-.251,0,.17,.50,.265,color);
-    box(shoulder,0,-.52,0,.16,.105,.245,0xf7dfc7);
+    const limb=(parent,radius,length,y,tint)=>{
+      const tube=new T.Mesh(new T.CapsuleGeometry(radius,length,4,8),new T.MeshStandardMaterial({color:tint}));
+      tube.position.y=y;
+      parent.add(tube);
+    };
+    limb(hip,.124,.024,-.12,0x272946);
+    limb(knee,.105,.036,-.115,0x272946);
+    limb(shoulder,.102,.35,-.251,color);
+    limb(shoulder,.076,.023,-.49,0xf7dfc7);
     legs.push({hip,knee});
     arms.push(shoulder);
   }
@@ -23,28 +28,57 @@ export function addAvatarLimbs(shell,box,color){
   shaft.rotation.x=-.085;
   box(rod,-.067,.074,.21,.12,.10,.19,0x606d78);
   rod.visible=false;
-  return {legs,arms,rod};
+  const cup=new T.Group();
+  cup.position.set(0,-.535,.17);
+  const ceramic=new T.MeshStandardMaterial({color:0xe0b18c,roughness:.3});
+  const drink=new T.Mesh(new T.CylinderGeometry(.071,.058,.116,12),ceramic);
+  const rim=new T.Mesh(new T.TorusGeometry(.069,.008,5,12),ceramic);
+  rim.position.y=.059;
+  rim.rotation.x=Math.PI/2;
+  cup.add(drink,rim);
+  arms[1].add(cup);
+  cup.visible=false;
+  const bite=new T.Mesh(new T.CylinderGeometry(.082,.091,.046,7),new T.MeshStandardMaterial({color:0xc89354,roughness:.91}));
+  bite.position.copy(cup.position);
+  bite.visible=false;
+  arms[1].add(bite);
+  return {legs,arms,rod,cup,bite};
 }
 
 const clamp=T.MathUtils.clamp;
 
 export function animateAvatar(avatar,pose,now,dt,speed,partner,sharedTime){
-  const {shell,legs,arms,rod,stride,strideStrength}=avatar;
+  const {shell,legs,arms,rod,cup,bite,stride,strideStrength}=avatar;
   const pedaling=pose.ride>0&&pose.ride<4;
   const landing=pose.ground&&pose.landedAt?clamp((now-pose.landedAt)/260,0,1):1;
   const bend=Math.sin(Math.PI*landing)*.79;
+  const flight=pose.ground||pose.ride||pose.passenger?0:1;
+  const lift=flight*(.42+.58*clamp((pose.vy+4)/10,0,1));
+  shell.rotation.x=flight*(.075+(pose.vy??0)*.014)-.11*bend;
   const seat=pose.seatAt?clamp((now-pose.seatAt)/230,0,1):1;
   const sit=pose.sitting?seat:pose.seatAt?1-seat:0;
   const cycle=avatar.pedal=(avatar.pedal??0)+speed*dt*1.27;
   shell.position.y=(pose.mode==='coast'?.07:.33)*sit+(pedaling?.22:0)-.18*bend;
   for(const [i,{hip,knee}] of legs.entries()){
     const gait=Math.sin(stride+i*Math.PI)*.53*strideStrength;
-    hip.rotation.x=pedaling?-.94+.49*Math.sin(cycle+i*Math.PI):gait*(1-sit)-1.56*sit-.54*bend;
-    knee.rotation.x=pedaling?1.15+.43*Math.cos(cycle+i*Math.PI):1.52*sit+bend;
-    arms[i].rotation.set(pedaling?-1.16:-gait*.53*(1-sit)-.27*sit,0,0);
+    hip.rotation.x=pedaling?-.94+.49*Math.sin(cycle+i*Math.PI):gait*(1-sit)-1.56*sit-.54*bend+lift*(i?-.69:-.95);
+    knee.rotation.x=pedaling?1.15+.43*Math.cos(cycle+i*Math.PI):1.52*sit+bend+lift*(i?.82:1.13);
+    arms[i].rotation.set(pedaling?-1.16:-gait*.53*(1-sit)-.27*sit-lift*(i?.83:.96),0,flight*(i?.19:-.19));
     arms[i].scale.y=1;
   }
 
+  cup.visible=pose.heldItem!=null&&pose.heldItem<3&&!pose.ride&&!pose.passenger;
+  bite.visible=pose.heldItem===3&&!pose.ride&&!pose.passenger;
+  const useTime=pose.itemUseAt?now-pose.itemUseAt:Infinity;
+  if(useTime>=0&&useTime<1700&&(cup.visible||bite.visible)){
+    const raise=T.MathUtils.smoothstep(useTime,0,430)*(1-T.MathUtils.smoothstep(useTime,1290,1700));
+    arms[1].rotation.set(-2.15*raise,.42*raise,-.31*raise);
+    cup.rotation.x=.35*raise;
+    shell.rotation.x-=.09*raise;
+    rod.visible=false;
+    return false;
+  }
+  cup.rotation.x=0;
   const cast=pose.castAt?now-pose.castAt:Infinity;
   const reel=pose.reelAt?now-pose.reelAt:Infinity;
   rod.visible=false;
