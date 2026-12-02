@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash,randomBytes,randomUUID } from 'node:crypto';
 import { readFile,readdir } from 'node:fs/promises';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Miniflare,convertV4MiniflareOptions } from 'miniflare';
+import {newFlingState} from '../worker/fling-simulation.js';
 import { flingPlacements } from '../public/fling-map.js';
 
 test('24 authenticated clients can enter and synchronize the same expanded room', {timeout:30000},async t=>{
@@ -59,4 +61,44 @@ test('24 authenticated clients can enter and synchronize the same expanded room'
   assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM presence WHERE json_extract(state,'$.mode')='fling'").first()).count,24);
   times.sort((a,b)=>a-b);
   t.diagnostic(`Local Worker/D1, ${times.length} HTTP requests, median ${times[Math.floor(times.length/2)].toFixed(1)}ms, p95 ${times[Math.ceil(times.length*.95)-1].toFixed(1)}ms`);
+
+  const [one,two]=clients;
+  for(const connection of [one,two]){
+    await db.prepare("UPDATE presence SET state=json_set(state,'$.x',-2,'$.y',0,'$.z',13,'$.ground',json('true')) WHERE id=?")
+      .bind(connection.id).run();
+    connection.batch=1;
+  }
+  async function lagged(connection,delayMs,options) {
+    await delay(delayMs/2);
+    const result=await sync(connection,options);
+    await delay(delayMs/2);
+    return result;
+  }
+  const pose=[0,Math.atan2(-1.05,3)];
+  async function snapshot() {
+    const row=await db.prepare('SELECT state FROM orbit_fling_rooms WHERE scope=?').bind(scope).first();
+    return JSON.parse(row.state);
+  }
+  for(const latency of [20,50,100,200]){
+    await db.prepare('UPDATE orbit_fling_rooms SET revision=revision+1,updated=?,state=? WHERE scope=?')
+      .bind(Date.now(),JSON.stringify(newFlingState()),scope).run();
+    await Promise.all([one,two].map(connection=>lagged(connection,latency,{
+      actionBatch:++connection.batch,events:[['fling-grab',pose]]
+    })));
+    const held=await snapshot();
+    const owners=Object.entries(held.holds).filter(([,hold])=>hold.id===0);
+    assert.equal(owners.length,1,`exclusive ownership with ${latency}ms delay`);
+    const owner=owners[0][0]===one.id?one:two;
+    const observer=owner===one?two:one;
+    const command={actionBatch:++owner.batch,events:[['fling-throw',[0,.38]]]};
+    await lagged(owner,latency,command);
+    await lagged(owner,latency,command); // Simulate resending an unacknowledged action batch.
+    const released=await snapshot();
+    assert.equal(released.holds[owner.id],undefined);
+    assert(released.objects[0][9]<-5,`throw survives ${latency}ms delay and replay`);
+    const observed=await lagged(observer,latency,{flingRevision:-1});
+    assert.equal(observed['fling-state'].holds[owner.id],undefined);
+    assert(observed['fling-state'].objects[0][2]<held.objects[0][2]);
+    t.diagnostic(`PASS under ${latency}ms injected round-trip delay`);
+  }
 });

@@ -56,3 +56,4 @@ ORBIT_CHROMIUM=/절대/경로/chromium npm run test:fling:browser
 - `ORBIT_CHROMIUM=/tmp/chromium npm run test:fling:browser` 통과. 별도 계정의 Chromium 두 세션에서 잡기와 던지기, 래그돌 탈출, 안전 모드, 신고와 차단, 로그인 유지, 모바일 가로 조작을 재검증했다.
 - `npm run build && node --test tests/fling-load.test.mjs` 통과. 독립 세션 24개가 같은 방에 입장하고 6회 동시 조회했다. 로컬 Worker/D1에 대한 HTTP 192건은 중앙값 107.6ms, 95백분위 408.6ms였다. 계정이 있는 테스트 세션을 사용했으며, 지연 주입, 동시 투척, 장시간 세션 또는 운영 D1 부하를 측정하지 않았다.
 - GitHub Pages 및 Worker 빌드를 확인했다. GitHub의 개발 브랜치에서 검토하고 운영 서비스에 적용하기 전에 네트워크 테스트와 실기기 QA를 계속한다.
+- 같은 HTTP 테스트에서 두 클라이언트에 왕복 20·50·100·200ms 지연을 각각 주입했다. 동시에 동일한 물체를 잡으려 할 때 소유자는 항상 한 명이었다. 투척 후 동일 행동 배치를 재전송했으며, 관찰자에게 소유권 해제와 투척 물체의 이동이 전달됐다. 재실행한 24세션 시험의 중앙값은 92.4ms, 95백분위는 118.2ms였다. 두 실행의 결과 범위는 운영 네트워크 지표가 아니다.
