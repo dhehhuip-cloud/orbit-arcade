@@ -12,7 +12,7 @@ import {buildExpansion,bindExpansion,createPet,animatePet} from './expansion.js'
 import {eggModel} from './adventures-view.js';
 import {bindReleaseNotes} from './release-notes.js';
 import {raceTime} from './journal.js';
-import {apiFetch,saveAccountSession} from './api.js';
+import {apiFetch,saveAccountSession,isAccountSessionChange} from './api.js';
 import {createSocket} from './transport.js';
 import {bindTouchInput} from './touch-input.js';
 const el=id=>document.getElementById(id);
@@ -152,10 +152,7 @@ function recent(game){
   el('recent-game').textContent=games[game].title;
   el('recent-game').onclick=()=>details(game);
 }
-let token=localStorage.getItem('orbit-token')||'';
-el('name').value=localStorage.getItem('orbit-name')||'';
-const auth=()=>({token,name:el('name').value});
-const socket=createSocket({auth:auth()});
+const socket=createSocket({auth:{},autoConnect:false});
 const scene=new T.Scene();
 let renderer;
 try {
@@ -476,13 +473,9 @@ function travel(next) {
 const objectives={hub:'포털에 가까이 가거나 미니게임을 선택하세요.',jump:'발판을 따라 초록색 결승점까지 도착하세요.',lava:'용암을 피해 결승점까지 달리세요.'};
 socket.on('welcome',data=>{
   id=data.id;
-  token=data.token;
-  if(data.signedIn) socket.emit('friends');
-  else {lastFriend=null;expansion.social({users:[],requests:[],signed:false});}
+  socket.emit('friends');
   if(lastFriend) socket.emit('friend-join',lastFriend);
   else if(lastTravel&&lastTravel!=='hub') socket.emit('travel',lastTravel);
-  socket.auth=auth();
-  if(!data.signedIn) localStorage.setItem('orbit-token',token);
 });
 socket.on('profile',data=>{
   const changedOutfit=profile.color!==data.color;
@@ -491,7 +484,6 @@ socket.on('profile',data=>{
   expansion.profile(data);
   if(changedOutfit) outfit=data.color;
   el('name').value=data.name;
-  localStorage.setItem('orbit-name',data.name);
   el('credits').textContent='◈ '+data.coins;
   renderShop();
   if(changedOutfit&&!wardrobeScreen.hidden) updatePreview();
@@ -1372,11 +1364,12 @@ if(renderer) {
   });
 }
 
-let username=null, accountAction='login';
+let username=null, accountAction='login', accountRevision=0, accountPending=false;
 const accountDialog=el('account-dialog');
 const accountForm=el('account-form');
+const linkedGame=new URLSearchParams(location.search).get('game');
 function displayAccount(){
-  el('account-open').textContent=username||'로그인';
+  el('account-open').textContent=username||'계정';
   el('account-title').textContent=username?'계정 · '+username:accountAction==='signup'?'회원가입':'로그인';
   el('account-submit').textContent=accountAction==='signup'?'회원가입':'로그인';
   el('account-switch').textContent=accountAction==='signup'?'로그인으로':'회원가입';
@@ -1385,13 +1378,63 @@ function displayAccount(){
   el('account-switch').hidden=!!username;
   el('account-logout').hidden=!username;
 }
-el('account-open').onclick=()=>{
+function setAccount(next){
+  if(next===username) return;
+  if(username){
+    socket.disconnect();
+    clearControls();
+    for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    lastTravel=lastFriend=null;
+    lastFriendRoster='';
+    people=[];panelData=[];profile={};
+    el('name').value='';
+    el('credits').textContent='◈ 0';
+    el('wardrobe-screen').hidden=true;
+    el('messages').replaceChildren();
+    expansion.social({users:[],requests:[],sent:[],signed:false});
+    build('hub');
+    renderPanel();
+  }
+  username=next;
+  el('welcome-gate').hidden=!!username;
+  el('game-top').hidden=!username;
+  el('game-shell').hidden=!username;
+  displayAccount();
+  if(username){
+    socket.connect();
+    if(Object.hasOwn(descriptions,linkedGame)) details(linkedGame);
+  }
+}
+async function refreshAccount(){
+  if(accountPending) return;
+  const revision=++accountRevision;
+  el('gate-status').textContent='로그인 상태를 확인하는 중…';
+  el('gate-retry').hidden=true;
+  try {
+    const response=await apiFetch('/api/account/me');
+    if(!response.ok) throw Error('계정 서버 연결 실패');
+    const result=await response.json();
+    if(revision!==accountRevision) return;
+    setAccount(result.username??null);
+    el('gate-status').textContent='';
+  }catch{
+    if(revision!==accountRevision) return;
+    el('gate-status').textContent='계정 서버에 연결하지 못했어요.';
+    el('gate-retry').hidden=false;
+  }
+}
+function openAccount(action){
   clearControls();
-  accountAction='login';
+  releasePointer();
+  accountAction=action;
   el('account-status').textContent='';
   displayAccount();
-  accountDialog.showModal();
-};
+  if(!accountDialog.open) accountDialog.showModal();
+}
+el('account-open').onclick=()=>openAccount('login');
+el('gate-login').onclick=()=>openAccount('login');
+el('gate-signup').onclick=()=>openAccount('signup');
+el('gate-retry').onclick=refreshAccount;
 el('account-close').onclick=()=>accountDialog.close();
 accountDialog.addEventListener('close',()=>{accountForm.elements.password.value='';});
 el('account-switch').onclick=()=>{
@@ -1400,7 +1443,11 @@ el('account-switch').onclick=()=>{
   displayAccount();
 };
 async function submitAccount(action,button,data={}){
+  if(accountPending) return;
+  accountPending=true;
+  accountRevision++;
   button.disabled=true;
+  el('gate-status').textContent='';
   el('account-status').textContent='';
   try {
     const response=await apiFetch('/api/account/'+action,{
@@ -1408,33 +1455,31 @@ async function submitAccount(action,button,data={}){
     });
     const result=await response.json();
     if(!response.ok) throw Error(result.error||'계정 요청을 처리하지 못했어요.');
-    username=result.username;
     saveAccountSession(result.sessionToken);
     if(action==='signup') localStorage.removeItem('orbit-token');
-    token=localStorage.getItem('orbit-token')||'';
-    el('name').value='';
-    socket.auth=auth();
-    socket.connect();
     accountForm.reset();
-    displayAccount();
-    accountDialog.close();
+    if(accountDialog.open) accountDialog.close();
+    setAccount(result.username);
+    el('gate-status').textContent='';
+    el('gate-retry').hidden=true;
   } catch(error) {
     el('account-status').textContent=error.message||'서버에 연결하지 못했어요.';
   } finally {
+    accountPending=false;
     button.disabled=false;
   }
 }
 accountForm.onsubmit=event=>{
   event.preventDefault();
   submitAccount(accountAction,el('account-submit'),{
-    username:accountForm.elements.username.value,password:accountForm.elements.password.value,token
+    username:accountForm.elements.username.value,password:accountForm.elements.password.value,
+    token:accountAction==='signup'?localStorage.getItem('orbit-token'):undefined
   });
 };
 el('account-logout').onclick=()=>submitAccount('logout',el('account-logout'));
-apiFetch('/api/account/me').then(response=>response.json()).then(result=>{
-  username=result.username??null;
-  displayAccount();
-}).catch(()=>{});
-
-const linkedGame=new URLSearchParams(location.search).get('game');
-if(Object.hasOwn(descriptions,linkedGame)) details(linkedGame);
+socket.on('auth-required',()=>{
+  setAccount(null);
+  refreshAccount();
+});
+addEventListener('storage',event=>{if(isAccountSessionChange(event)) refreshAccount();});
+refreshAccount();

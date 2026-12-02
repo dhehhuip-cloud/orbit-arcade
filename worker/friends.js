@@ -3,14 +3,16 @@ const friendHandle=value=>value.trim().toLowerCase();
 const reciprocal=(query,owner,friend)=>query(
   'SELECT 1 FROM friends a JOIN friends b ON b.owner=a.friend AND b.friend=a.owner WHERE a.owner=? AND a.friend=?',owner,friend).first();
 async function friendRoster(query,account,now){
-  const [friends,pending]=await Promise.all([
+  const [friends,pending,sent]=await Promise.all([
     query(`SELECT a.username AS handle,p.name,p.color,EXISTS(SELECT 1 FROM presence WHERE owner=p.id AND updated>?) AS online
       FROM friends f JOIN friends b ON b.owner=f.friend AND b.friend=f.owner
       JOIN profiles p ON p.id=f.friend JOIN orbit_accounts a ON a.profile_id=p.id WHERE f.owner=? ORDER BY p.name`,now-peerGrace,account).all(),
     query(`SELECT a.username AS handle,p.name,p.color FROM orbit_friend_requests r JOIN orbit_accounts a ON a.profile_id=r.sender
-      JOIN profiles p ON p.id=r.sender WHERE r.receiver=? ORDER BY r.created DESC LIMIT 30`,account).all()
+      JOIN profiles p ON p.id=r.sender WHERE r.receiver=? ORDER BY r.created DESC LIMIT 30`,account).all(),
+    query(`SELECT a.username AS handle,p.name,p.color FROM orbit_friend_requests r JOIN orbit_accounts a ON a.profile_id=r.receiver
+      JOIN profiles p ON p.id=r.receiver WHERE r.sender=? ORDER BY r.created DESC LIMIT 30`,account).all()
   ]);
-  return {users:friends.results,requests:pending.results};
+  return {users:friends.results,requests:pending.results,sent:sent.results};
 }
 async function friendLocation(query,friend,now){
   const row=await query('SELECT room,state FROM presence WHERE owner=? AND updated>? ORDER BY updated DESC LIMIT 1',friend,now-peerGrace).first();
@@ -46,7 +48,8 @@ async function handleFriends(event,value,ctx){
     if(outbox.count>=30) return notice('보낸 친구 요청이 30개 있어요. 새 요청은 수락을 기다린 뒤 보낼 수 있어요.');
     await query('INSERT OR IGNORE INTO orbit_friend_requests(sender,receiver,created) VALUES(?,?,?)',account,target.id,now).run();
     notice(target.name+' 님에게 친구 요청을 보냈어요.');
-    return events.push(['friend-pending',target.handle]);
+    events.push(['friend-pending',target.handle]);
+    return events.push(['friends',{...await friendRoster(query,account,now),signed:true}]);
   }
   if(event==='friend-answer'){
     const accept=value?.[1]===true;

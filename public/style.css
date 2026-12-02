@@ -274,7 +274,7 @@ body.playing{overflow:hidden}
 .friend-row small{display:block;color:#c6cbe1;font-size:.78rem}
 .friend-panel-row{display:flex;align-items:center;justify-content:flex-start;gap:.55rem}
 button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;height:42px;padding:0;border-radius:50%;border:1px solid #f2e9ff80;background:var(--portrait,#9a84cb);color:#192234;font-size:1.25rem;font-weight:800}
-#friend-roster,#friend-requests{border-top:1px solid #43516e;padding-top:.65rem}
+#friend-roster,#friend-requests,#friend-outbox{border-top:1px solid #43516e;padding-top:.65rem}
 .ore-rates{list-style:none;margin:0;padding:0;display:grid;gap:5px}
 .ore-rates li{border-left:4px solid var(--ore-color);padding:.3rem .52rem;background:#2a344e}
 .pulse-loadout{display:flex;flex-wrap:wrap;gap:4px}
@@ -293,3 +293,21 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
 #crosshair.pulse-hit{color:#fff288;text-shadow:0 0 12px #ffb958;scale:1.25}
 
 @media(pointer:coarse) and (hover:none){#shift-lock{display:none}}
+
+
+#welcome-gate{
+  min-height:100vh;min-height:100svh;display:grid;place-items:center;
+  padding:max(24px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at 50% 6%,#273b52,#111625 62%);
+}
+.welcome-card{
+  width:min(100%,30rem);text-align:center;padding:clamp(24px,6vw,46px);
+  border:1px solid #506279;border-radius:22px;background:#192536;
+}
+.welcome-card img{display:block;margin:0 auto 16px;filter:drop-shadow(0 6px 16px #80bee457)}
+.welcome-card h1{font-size:clamp(2rem,7vw,3.45rem);line-height:1.08;margin:0}
+.welcome-card p{color:#d7e3ee;line-height:1.6}
+.welcome-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:20px}
+.welcome-actions button{flex:1;min-width:110px;min-height:45px}
+#gate-login{background:#ead5ad;color:#1b2b3b;border-color:#ead5ad;font-weight:750}
+#gate-status:empty{display:none}

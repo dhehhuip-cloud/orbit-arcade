@@ -11,9 +11,12 @@ const json=(data,status=200,setCookie)=>Response.json(data,{status,headers:{
   'Cache-Control':'no-store',...(setCookie?{'Set-Cookie':setCookie}:{})
 }});
 const sql=(db,statement,...args)=>db.prepare(statement).bind(...args);
+const accountSessionQuery=`SELECT a.profile_id,a.username
+  FROM orbit_sessions s JOIN orbit_accounts a ON a.profile_id=s.profile_id WHERE s.digest=?`;
+const signInRequired=()=>json({authRequired:true,error:'게임 계정에 로그인해 주세요.'},401);
 async function sessionAccount(request,db,remote) {
   const token=requestSession(request,remote);
-  return token?sql(db,'SELECT profile_id FROM orbit_sessions WHERE digest=?',await digest(token)).first():null;
+  return token?sql(db,accountSessionQuery,await digest(token)).first():null;
 }
 async function passwordHash(password,salt) {
   const key=await crypto.subtle.importKey('raw',encode.encode(password),'PBKDF2',false,['deriveBits']);
@@ -42,9 +45,8 @@ async function readJson(request,maxBytes=8192) {
 async function accountRequest(request,db,action,remote) {
   if(action==='me' && request.method==='GET') {
     const current=await sessionAccount(request,db,remote);
-    const account=current?await sql(db,'SELECT username FROM orbit_accounts WHERE profile_id=?',current.profile_id).first():null;
-    const cookies=account&&!remote?cookie(cookieToken(request),sessionAge):undefined;
-    return json({username:account?.username??null},200,cookies);
+    const cookies=current&&!remote?cookie(cookieToken(request),sessionAge):undefined;
+    return json({username:current?.username??null},200,cookies);
   }
   if(request.method!=='POST') return json({error:'지원하지 않는 요청이에요.'},405);
   const data=await readJson(request);
@@ -72,7 +74,10 @@ async function accountRequest(request,db,action,remote) {
   let profileId;
   const writes=[];
   if(action==='signup') {
-    profileId=await digest(typeof data.token==='string'&&secretFormat.test(data.token)?data.token:secret());
+    const legacy=typeof data.token==='string'&&secretFormat.test(data.token)?await digest(data.token):null;
+    const guest=legacy&&await sql(db,`SELECT p.id FROM profiles p WHERE p.id=?
+      AND NOT EXISTS(SELECT 1 FROM orbit_accounts a WHERE a.profile_id=p.id)`,legacy).first();
+    profileId=guest?.id??crypto.randomUUID();
     const salt=secret();
     const hash=await passwordHash(password,salt);
     writes.push(sql(db,'INSERT OR IGNORE INTO profiles(id,name) VALUES(?,?)',profileId,username));

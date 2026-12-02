@@ -37,29 +37,23 @@ async function sync(data,db,request,remote) {
   const id=joining?crypto.randomUUID():data.id;
   if(typeof id!=='string'||!sessionFormat.test(id)) return Response.json({rejoin:true},{status:409});
 
-  let token=typeof data.token==='string'&&secretFormat.test(data.token)?data.token:secret();
-  let account=await digest(token);
-  let row,party,signedIn;
+  const session=requestSession(request,remote);
+  if(!session) return signInRequired();
+  const sessionDigest=await digest(session);
+  let row,party,account;
   if(joining){
-    signedIn=await sessionAccount(request,db,remote);
-    if(signedIn) account=signedIn.profile_id;
-    else if(await query('SELECT 1 FROM orbit_accounts WHERE profile_id=?',account).first()){
-      token=secret();
-      account=await digest(token);
-    }
+    const signed=await query(accountSessionQuery,sessionDigest).first();
+    if(!signed) return signInRequired();
+    account=signed.profile_id;
     party=await activeParty(query,account);
   }else{
-    const session=requestSession(request,remote);
-    const sessionDigest=session?await digest(session):'';
-    // Resolve identity and the simulation's related records in the same D1 read.
     row=await query(`
-      WITH session AS (SELECT profile_id FROM orbit_sessions WHERE digest=?),
-           identity AS (SELECT COALESCE((SELECT profile_id FROM session),?) AS owner)
-      SELECT s.room,s.state,s.updated,s.owner,EXISTS(SELECT 1 FROM session) AS signed,
+      WITH session AS (${accountSessionQuery})
+      SELECT s.room,s.state,s.updated,s.owner,
         party.id AS party_id,party.leader,party.mode AS party_mode,party.revision,party.arena_size,
         house.id AS house_owner,house.house AS house_decor,
         driver.room AS driver_room,driver.state AS driver_state
-      FROM identity i JOIN presence s ON s.id=? AND s.owner=i.owner
+      FROM session i JOIN presence s ON s.id=? AND s.owner=i.profile_id
       LEFT JOIN orbit_party_members member ON member.account=s.owner
       LEFT JOIN orbit_parties party ON party.id=member.party
       LEFT JOIN profiles house ON json_extract(s.state,'$.mode')='house'
@@ -69,10 +63,11 @@ async function sync(data,db,request,remote) {
           WHEN 'home-'||json_extract(s.state,'$.visitingFriend') THEN json_extract(s.state,'$.visitingFriend')
         END
       LEFT JOIN presence driver ON driver.id=json_extract(s.state,'$.passenger') AND driver.updated>?
-      WHERE EXISTS(SELECT 1 FROM session)
-        OR NOT EXISTS(SELECT 1 FROM orbit_accounts WHERE profile_id=i.owner)
-    `,sessionDigest,account,id,now-3500).first();
-    if(!row) return Response.json({rejoin:true},{status:409});
+    `,sessionDigest,id,now-3500).first();
+    if(!row){
+      if(!await query(accountSessionQuery,sessionDigest).first()) return signInRequired();
+      return json({rejoin:true},409);
+    }
     account=row.owner;
     party=row.party_id?{id:row.party_id,leader:row.leader,mode:row.party_mode,revision:row.revision,arena_size:row.arena_size}:null;
   }
@@ -163,15 +158,13 @@ async function sync(data,db,request,remote) {
     notice(target.name+' 님의 '+games[friend.mode].title+'에 참가했어요.');
   };
   if(joining) {
-    const name=typeof data.name==='string'&&(!signedIn||data.rename===true)?data.name.trim().slice(0,16):'';
-    await query('INSERT INTO profiles(id,name,friend_code) VALUES(?,?,upper(hex(randomblob(6)))) ON CONFLICT(id) DO UPDATE SET name=CASE WHEN excluded.name=? THEN profiles.name ELSE excluded.name END,friend_code=COALESCE(profiles.friend_code,excluded.friend_code)',account,name||'탐험가','탐험가').run();
     profile=await fetchProfile();
     p={id,lastChat:0,partyRevision:party?.revision??0,...profile};
     enter(p,'hub',now);
     if(typeof data.previous==='string'&&sessionFormat.test(data.previous)) {
       writes.push(query('DELETE FROM presence WHERE id=? AND owner=?',data.previous,account));
     }
-    events.push(['welcome',{token,id,room,signedIn:!!signedIn}],['profile',profile]);
+    events.push(['welcome',{id,room,signedIn:true}],['profile',profile]);
     const latest=await query('SELECT COALESCE(MAX(seq),0) AS seq FROM messages WHERE room=?',room+':hub').first();
     p.cursor=latest.seq;
   } else {
@@ -297,7 +290,7 @@ async function sync(data,db,request,remote) {
       const context={p,account,query,now,events,notice,refresh,win,houseOwner,room,switchWorld,writes};
       await townAction(event,value,context);
       await adventureAction(event,value,{...context,room});
-      await handleFriends(event,value,{...context,db,signed:!!row.signed,joinFriend});
+      await handleFriends(event,value,{...context,db,signed:true,joinFriend});
       if(typeof event==='string'&&event.startsWith('pulse-')) await pulseAction(event,value,context);
       await experienceAction(event,value,context);
       if(completion) await recordCompletion();
@@ -352,8 +345,8 @@ async function sync(data,db,request,remote) {
   }
   const reads=[
     instance?
-      query("SELECT state,updated FROM presence WHERE json_extract(state,'$.instance')=? AND json_extract(state,'$.mode')=? AND id<>? AND updated>? ORDER BY updated DESC LIMIT 23",instance,p.mode,id,now-peerGrace):
-      query("SELECT state,updated FROM presence WHERE room=? AND COALESCE(json_extract(state,'$.instance'),'')='' AND json_extract(state,'$.mode')=? AND id<>? AND updated>? ORDER BY updated DESC LIMIT 23",room,p.mode,id,now-peerGrace),
+      query("SELECT s.state,s.updated FROM presence s JOIN orbit_accounts a ON a.profile_id=s.owner WHERE json_extract(state,'$.instance')=? AND json_extract(state,'$.mode')=? AND s.id<>? AND s.updated>? ORDER BY s.updated DESC LIMIT 23",instance,p.mode,id,now-peerGrace):
+      query("SELECT s.state,s.updated FROM presence s JOIN orbit_accounts a ON a.profile_id=s.owner WHERE s.room=? AND COALESCE(json_extract(state,'$.instance'),'')='' AND json_extract(state,'$.mode')=? AND s.id<>? AND s.updated>? ORDER BY s.updated DESC LIMIT 23",room,p.mode,id,now-peerGrace),
     query('SELECT seq,name,text,player_id,sent FROM messages WHERE room=? AND seq>? AND sent>? ORDER BY seq LIMIT 30',scope,p.cursor,now-60000),
     ...(p.mode==='hub'?[]:[query('SELECT first,second,started FROM orbit_high_fives WHERE scope=? AND started>? ORDER BY started',scope,now-2400)])
   ];

@@ -4,6 +4,8 @@
 
 웹 브라우저에서 바로 플레이할 수 있습니다. 게임 상세의 **링크 공유**로 같은 게임의 입장 화면을 열 수 있습니다.
 
+플레이하려면 Orbit Arcade 계정으로 로그인합니다. 가입 시 고유 프로필을 만들고 친구와 코인을 계정에 저장합니다.
+
 **[Orbit Arcade 플레이](https://dhehhuip-cloud.github.io/orbit-arcade/)**
 
 ## GitHub에서 개발하기

@@ -223,7 +223,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
   const voiceControl=el('npc-voice'),voice=bindNpcVoice(voiceControl);
   const eggDrop=el('egg-drop'),eggGear=el('egg-gear');
   const loadout=[...document.querySelectorAll('[data-pulse-slot]')];
-  let roster={users:[],requests:[],signed:false}, selectedFriend=null, friendCard=null, searched=false;
+  let roster={users:[],requests:[],sent:[],signed:false}, selectedFriend=null, friendCard=null, searched=false;
   let crabLine=-1,crabNearby=false;
   const countHatches=mask=>eggKinds.filter((_,i)=>mask&(1<<i)).length;
   let player,account={},view='',action=null,results=[],feedback=[],world='hub',nextSpeech=0,hideSpeech=0,nearCafe=false;
@@ -271,8 +271,9 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       form.onsubmit=e=>{e.preventDefault();searched=true;socket.emit('find-friend',search.value);};
       const list=document.createElement('section');list.id='friend-results';
       const requests=document.createElement('section');requests.id='friend-requests';
+      const sent=document.createElement('section');sent.id='friend-outbox';
       const friends=document.createElement('section');friends.id='friend-roster';
-      content.replaceChildren(form,list,requests,friends);
+      content.replaceChildren(form,list,requests,sent,friends);
       renderFriends();
     }else if(view==='friendCard'){
       if(!friendCard){content.replaceChildren(node('p','친구의 접속 상태를 확인하는 중…'));return;}
@@ -352,7 +353,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
     return row;
   }
   function renderFriends(){
-    const list=el('friend-results'),requests=el('friend-requests'),friends=el('friend-roster');
+    const list=el('friend-results'),requests=el('friend-requests'),sent=el('friend-outbox'),friends=el('friend-roster');
     if(view!=='friend'||!list) return;
     list.replaceChildren();
     if(searched&&!results.length) list.append(node('p','검색 결과가 없어요.'));
@@ -368,6 +369,9 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       button('거절',()=>socket.emit('friend-answer',[person.handle,false]))
     ])));
     if(!roster.requests.length) requests.append(node('p','받은 요청이 없어요.'));
+    const waiting=roster.sent??[];
+    sent.replaceChildren(node('h3','보낸 친구 요청'),...waiting.map(person=>friendRow(person,[node('small','수락 대기 중')])));
+    if(!waiting.length) sent.append(node('p','수락을 기다리는 요청이 없어요.'));
     friends.replaceChildren(node('h3','내 친구'),...roster.users.map(person=>friendRow(person)));
     if(!roster.users.length) friends.append(node('p','추가된 친구가 없어요.'));
   }
@@ -461,7 +465,8 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
     social(data){
       if(JSON.stringify(data)===JSON.stringify(roster)) return;
       roster=data;
-      results=results.map(person=>data.users.some(friend=>friend.handle===person.handle)?{...person,saved:true,pending:false}:person);
+      results=results.map(person=>({...person,saved:data.users.some(friend=>friend.handle===person.handle),
+        pending:(data.sent??[]).some(request=>request.handle===person.handle)}));
       renderFriends();
     },
     notice(text){if(dialog.open) el('expansion-status').textContent=text;},

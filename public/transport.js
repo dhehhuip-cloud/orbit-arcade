@@ -1,6 +1,6 @@
 import {apiFetch} from './api.js';
 
-export function createSocket({auth}){
+export function createSocket({auth,autoConnect=true}){
   const listeners=new Map();
   const queue=[];
   let generation=0,timer,controller,id,cursor=0,serial=0,inFlight=null,online,failures=0;
@@ -64,6 +64,11 @@ export function createSocket({auth}){
         signal:requestController.signal
       });
       if(epoch!==generation) return;
+      if(response.status===401){
+        socket.disconnect();
+        listeners.get('auth-required')?.();
+        return;
+      }
       if(response.status===409&&socket.connected){
         listeners.get('disconnect')?.();
         socket.connected=false;
@@ -101,6 +106,6 @@ export function createSocket({auth}){
       if(epoch===generation) schedule(epoch,Math.max(minimum,delay-(performance.now()-started)));
     }
   }
-  schedule(generation,0);
+  if(autoConnect) schedule(generation,0);
   return socket;
 };

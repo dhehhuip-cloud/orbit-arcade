@@ -6,9 +6,13 @@ const sessionKey='orbit-arcade:account-session:'+endpoint;
 
 export function saveAccountSession(token){
   if(!remote) return;
-  if(endpoint===legacyEndpoint) localStorage.removeItem(legacyKey);
   if(token) localStorage.setItem(sessionKey,token);
   else localStorage.removeItem(sessionKey);
+  if(endpoint===legacyEndpoint) localStorage.removeItem(legacyKey);
+}
+
+export function isAccountSessionChange(event){
+  return remote&&(event.key===sessionKey||(endpoint===legacyEndpoint&&event.key===legacyKey)||event.key===null);
 }
 
 export function apiFetch(path,options={}){
