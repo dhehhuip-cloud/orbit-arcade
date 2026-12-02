@@ -2,36 +2,31 @@ import * as T from './three.js';
 import {coastHeight,coastShore,coastStops} from './world.js';
 import {buildBeach,buildBeachLife,buildDistricts,scallopGeometry} from './coast-detail.js';
 
+import {coastMaterial} from './coast-materials.js';
+import {buildPalms} from './coast-palms.js';
+import {skyFragment,waterFragment} from './coast-sky.js';
+
 export function buildCoast(group,sign,{beachLife=true}={}) {
-  const sunPosition=new T.Vector3(510,95,-270);
+  const sun=new T.Vector3(.76,.26,-.6).normalize();
+  const atmosphere={sun:{value:sun},day:{value:1},sunset:{value:0},seconds:{value:0}};
   const skyMaterial=new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, fog:false,
-    uniforms:{sun:{value:sunPosition.clone().normalize()},day:{value:1}},
+    side:T.BackSide,depthWrite:false,fog:false,uniforms:atmosphere,
     vertexShader:`varying vec3 direction;
-      void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 direction;uniform vec3 sun;uniform float day;
-      void main(){vec3 ray=normalize(direction);float h=max(ray.y,0.);
-        vec3 sky=mix(vec3(.93,.65,.47),vec3(.20,.49,.75),pow(h,.48));
-        float s=max(dot(ray,sun),0.);
-        sky+=vec3(.53,.26,.09)*pow(s,22.);
-        sky=mix(sky,vec3(1.,.95,.75),smoothstep(.99948,.99978,s));
-        float clouds=sin(ray.x*21.+ray.z*19.+sin(ray.z*28.)*1.7)
-          +sin(ray.x*37.-ray.z*34.)*.34;
-        sky=mix(sky,vec3(.99,.76,.60),smoothstep(.69,1.22,clouds)*smoothstep(.025,.14,h)*(1.-smoothstep(.20,.31,h))*.42);
-        vec2 cell=floor(vec2(atan(ray.z,ray.x),ray.y)*290.);
-        float r=fract(sin(dot(cell,vec2(13.41,73.7)))*41265.2);
-        float stars=step(.995,r)*smoothstep(.04,.25,h);
-        float moon=smoothstep(.9993,.99968,dot(ray,normalize(vec3(.2,.51,-.8))));
-        vec3 night=mix(vec3(.035,.050,.095),vec3(.008,.018,.049),h)+stars*.46+moon*vec3(.62,.74,.87);
-        gl_FragColor=vec4(mix(night,sky,day),1.);
-        #include <colorspace_fragment>
-      }`
+      void main(){
+        direction=position;
+        mat4 view=viewMatrix;
+        view[3]=vec4(0.,0.,0.,1.);
+        gl_Position=projectionMatrix*view*vec4(position,1.);
+      }`,
+    fragmentShader:skyFragment
   });
   const sky=new T.Mesh(new T.SphereGeometry(1050,32,18),skyMaterial);
   sky.renderOrder=-10;
+  sky.frustumCulled=false;
   group.add(sky);
 
   const panorama=harborDetail(group);
+  pierFittings(group);
   const terrain=new T.PlaneGeometry(620,820,124,164);
   terrain.rotateX(-Math.PI/2);
   terrain.translate(-100,0,0);
@@ -51,41 +46,30 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   }
   terrain.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   terrain.computeVertexNormals();
-  group.add(new T.Mesh(terrain,new T.MeshStandardMaterial({vertexColors:true,roughness:1})));
+  group.add(new T.Mesh(terrain,coastMaterial('sand',{vertexColors:true,roughness:.98})));
 
   const water=new T.ShaderMaterial({
-    uniforms:{seconds:{value:0},sun:{value:sunPosition},day:{value:1}},
+    uniforms:atmosphere,
     vertexShader:`varying vec3 p;
       void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader:`varying vec3 p;uniform float seconds;uniform vec3 sun;uniform float day;
-      void main(){
-        float shore=163.+27.*cos(p.z*.013)+16.*sin(p.z*.026);
-        float t=seconds*.9;
-        vec2 q=p.xz;
-        float d=max(0.,p.x-shore);
-        float a=sin(q.x*.34+q.y*.12+t),b=sin(q.y*.42-q.x*.09-t*1.3);
-        vec3 deep=vec3(.025,.18,.25), shallow=vec3(.075,.49,.46);
-        vec3 c=mix(shallow,deep,smoothstep(0.,125.,d));
-        vec3 n=normalize(vec3(.043*a+.023*sin(q.x*.15-q.y*.21+t*.63),1.,.07*b));
-        vec3 v=normalize(cameraPosition-p), l=normalize(sun);
-        float specular=max(dot(n,normalize(v+l)),0.);
-        float gleam=pow(specular,106.)+.18*pow(specular,25.);
-        float streak=exp(-abs(dot(normalize(sun.xz),vec2(v.z,-v.x)))*21.);
-        float shimmer=.45+.55*pow(.5+.5*sin(q.x*1.18-q.y*.63+t*2.),3.);
-        c+=vec3(.80,.43,.18)*(gleam+streak*shimmer*day*.83);
-        c+=vec3(.07,.13,.13)*smoothstep(.45,1.3,a+b)*smoothstep(5.,38.,d);
-        c+=vec3(.12,.16,.15)*(a*b*.12+.22*pow(1.-max(v.y,0.),3.));
-        c=mix(c,vec3(.65,.76,.69),(1.-smoothstep(1.,16.,abs(d-2.)))*smoothstep(.35,.94,sin(d*.37+t+sin(q.y*.12)))*.57);
-        gl_FragColor=vec4(c*mix(vec3(.20,.28,.46),vec3(1.),day),1.);
-        #include <colorspace_fragment>
-      }`
+    fragmentShader:waterFragment
   });
   const sea=new T.Mesh(new T.PlaneGeometry(1600,1650),water);
   sea.rotation.x=-Math.PI/2;
   sea.position.set(360,-.34,0);
   group.add(sea);
 
-  const shapes={shell:scallopGeometry(),box:new T.BoxGeometry(1,1,1),cylinder:new T.CylinderGeometry(.5,.5,1,9),leaf:new T.SphereGeometry(.5,9,5),cone:new T.ConeGeometry(.5,1,8)};
+  const cube=new T.BoxGeometry(1,1,1);
+  const roofProfile=new T.Shape();
+  roofProfile.moveTo(-.5,0);
+  roofProfile.lineTo(.5,0);
+  roofProfile.lineTo(0,.96);
+  roofProfile.closePath();
+  const gable=new T.ExtrudeGeometry(roofProfile,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
+  const shapes={
+    planks:cube,paving:cube,stucco:cube,gable,tiles:cube,shell:scallopGeometry(),box:cube,
+    cylinder:new T.CylinderGeometry(.5,.5,1,9),leaf:new T.SphereGeometry(.5,9,5),cone:new T.ConeGeometry(.5,1,8)
+  };
   const lists=new Map();
   const dummy=new T.Object3D();
   function prop(shape,x,y,z,w,h,d,c,ry=0,rz=0,rx=0,glow=false){
@@ -102,7 +86,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   if(beachLife) buildBeach(group,sign,prop);
   const animateWildlife=beachLife?buildBeachLife(group):null;
   function road(x,z,w,d){
-    box(x,.031,z,w,.06,d,0x434b51);
+    prop('paving',x,.031,z,w,.06,d,0x434b51);
     const alongZ=d>w;
     const extent=Math.max(w,d);
     for(let offset=-extent/2+3;offset<extent/2-2;offset+=7){
@@ -119,19 +103,9 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   for(let i=1;i<=12;i++) road(-25,-195+i*31,241,7.3);
   road(22,112,252,11);
   road(-32,6,245,12);
-  function palm(x,z,k){
-    const ground=coastHeight(x,z),h=4+k*2.5;
-    prop('cylinder',x,ground+h/2,z,.33,h,.33,0x887665,0,-.045);
-    for(let i=0;i<7;i++){
-      const angle=i*Math.PI*2/7+k;
-      prop('leaf',x+Math.sin(angle)*.91,ground+h+.04,z+Math.cos(angle)*.91,.58,.18,2.7,
-        i%2?0x3f6e56:0x638751,angle,0,.24);
-    }
-  }
+  const breeze=buildPalms(group);
   for(let i=0;i<46;i++){
     const z=-330+i*15;
-    palm(103,z,(i%7)/7);
-    if(i%3===0) palm(coastShore(z)-23,z,(i%5)/5);
     if(i%2===0){
       const x=87;
       box(x,2.5,z,.18,5,.18,0x364c54);
@@ -154,7 +128,10 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
       box(x,0.2,z+1.17,.73,.25,1.64,0xd8d1ba);
     }
   }
-  for(let x=125;x<230;x+=1.8) box(x,-.1,112,1.78,.19,13.6,Math.round(x)%2?0x997962:0xa28464);
+  for(let i=0;i<283;i++){
+    const x=125+i*.371;
+    prop('planks',x,-.097,112,.357,.19,13.6,[0x947559,0xa28664,0x8a6e58,0xae9470][(i*17+(i>>2))%4]);
+  }
   for(let x=132;x<230;x+=5.6){
     for(const dz of [-6.55,6.55]){
       box(x,.65,112+dz,.24,1.31,.24,0x6b605b);
@@ -198,12 +175,15 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
     sign(group,label,x,y+2.12,z,'#fff1d6');
   }
   const surface=new T.MeshStandardMaterial({roughness:.86});
+  const surfaces={planks:coastMaterial('wood',{roughness:.85}),
+    paving:coastMaterial('asphalt',{roughness:.98}),stucco:coastMaterial('plaster',{roughness:.88}),
+    tiles:coastMaterial('tile',{roughness:.89})};
   const lamp=new T.MeshBasicMaterial({color:0xffffff});
   for(const [key,instances] of lists){
     const shape=key.split(':',1)[0];
     const glow=shape.endsWith('+');
     const geometry=shapes[shape.replace('+','')];
-    const material=glow?lamp:surface;
+    const material=glow?lamp:(surfaces[shape]??surface);
     const batch=new T.InstancedMesh(geometry,material,instances.length);
     instances.forEach(([matrix,color],i)=>{batch.setMatrixAt(i,matrix);batch.setColorAt(i,color);});
     batch.computeBoundingSphere();
@@ -217,16 +197,18 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
   const sparks=new T.Points(sparkGeometry,sparkMaterial);
   sparks.frustumCulled=false;
   group.add(sparks);
+  const lighting={day:1,sunset:0,sun};
   return (seconds,epoch,lastLaunch,player)=>{
     animateWildlife?.(seconds,player);
-    const cycle=epoch%480000/480000;
-    const day=T.MathUtils.smoothstep(Math.sin(cycle*Math.PI*2),-.32,.33);
-    const angle=cycle*Math.PI*2;
-    sunPosition.set(Math.cos(angle)*500,Math.max(.03,Math.sin(angle))*240+20,-270);
-    skyMaterial.uniforms.sun.value.copy(sunPosition).normalize();
-    skyMaterial.uniforms.day.value=day;
-    water.uniforms.day.value=day;
-    water.uniforms.seconds.value=seconds;
+    const angle=(epoch%480000)/480000*Math.PI*2;
+    const elevation=Math.sin(angle);
+    const day=T.MathUtils.smoothstep(elevation,-.27,.30);
+    const sunset=1-T.MathUtils.smoothstep(Math.abs(elevation),.09,.63);
+    sun.set(.92-.09*Math.cos(angle),elevation*.72,Math.cos(angle)*.61-.03).normalize();
+    atmosphere.day.value=lighting.day=day;
+    atmosphere.sunset.value=lighting.sunset=sunset;
+    atmosphere.seconds.value=seconds;
+    breeze(seconds);
     panorama(seconds,day,player);
     lamp.color.setScalar(.25+(1-day)*.75);
     const natural=day<.20?(epoch%42000)/1000:99;
@@ -247,7 +229,7 @@ export function buildCoast(group,sign,{beachLife=true}={}) {
       sparkGeometry.attributes.position.needsUpdate=true;
       sparkGeometry.attributes.color.needsUpdate=true;
     }
-    return day;
+    return lighting;
   };
 }
 
@@ -261,7 +243,7 @@ function harborDetail(group){
     positions.setXYZ(i,x*facet,y*facet,z*facet);
   }
   rockBase.computeVertexNormals();
-  const rockMaterial=new T.MeshStandardMaterial({roughness:.91,flatShading:true});
+  const rockMaterial=coastMaterial('stone',{roughness:.91});
   const dummy=new T.Object3D(),tint=new T.Color();
   for(const mid of [-272,-142,-24,164,273]){
     const batch=new T.InstancedMesh(rockBase,rockMaterial,30);
@@ -316,4 +298,52 @@ function harborDetail(group){
     }
     cloth.needsUpdate=true;
   };
+}
+
+
+function pierFittings(group){
+  const iron=new T.MeshStandardMaterial({color:0x414a48,roughness:.65,metalness:.28});
+  const rope=new T.MeshStandardMaterial({color:0x967d57,roughness:.96});
+  const brass=new T.MeshStandardMaterial({color:0x9f794d,roughness:.64,metalness:.38});
+  const posts=new T.LatheGeometry([
+    new T.Vector2(.29,0),new T.Vector2(.29,.048),new T.Vector2(.18,.064),new T.Vector2(.155,.37),
+    new T.Vector2(.217,.421),new T.Vector2(.214,.499),new T.Vector2(.153,.514),new T.Vector2(0,.514)
+  ],12);
+  const ring=new T.TorusGeometry(.141,.021,6,17);
+  const stem=new T.CylinderGeometry(.065,.101,2.84,9);
+  const casing=new T.LatheGeometry([
+    new T.Vector2(.176,0),new T.Vector2(.176,.047),
+    new T.Vector2(.121,.079),new T.Vector2(.063,.142),new T.Vector2(0,.165)
+  ],12);
+  const warm=new T.MeshBasicMaterial({color:0xb78548});
+  const lantern=new T.CylinderGeometry(.13,.14,.219,7);
+  const fitting=(geometry,material,x,y,z)=>{
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
+    group.add(mesh);
+    return mesh;
+  };
+  for(let i=0;i<7;i++){
+    const x=139+i*12.53;
+    for(const side of [-1,1]){
+      const z=112+side*5.69;
+      fitting(posts,iron,x,0,z);
+      fitting(ring,brass,x+.12,.205,z).rotateY(Math.PI*.58);
+      if(i===2||i===4||i===6){
+        const points=new T.CatmullRomCurve3([
+          new T.Vector3(x,.319,z),
+          new T.Vector3(x+.24,.105,z+side*.12),
+          new T.Vector3(x+.62,.025,z+side*.37),
+          new T.Vector3(x+.41,.008,z+side*.67)
+        ]);
+        fitting(new T.TubeGeometry(points,10,.027,5,false),rope,0,0,0);
+      }
+      if(i%2===0){
+        const lampX=x+4.5,lampZ=112+side*6.39;
+        fitting(stem,iron,lampX,1.42,lampZ);
+        fitting(casing,iron,lampX,3.012,lampZ);
+        fitting(lantern,warm,lampX,2.907,lampZ);
+      }
+    }
+  }
 }

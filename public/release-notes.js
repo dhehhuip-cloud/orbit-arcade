@@ -57,6 +57,7 @@ export function bindReleaseNotes(releasePointer){
   find('updates-open').onclick=()=>{
     releasePointer();
     if(!list.childElementCount){
+      add(currentDate,null,'솔라 만 해안 그래픽','하늘과 바다가 같은 태양을 반사하고, 파도 거품과 모래 물결 자국이 보이도록 바뀌었어요. 부두의 나뭇결, 카페 지붕과 바람에 움직이는 야자수도 새로 손봤어요.');
       add(currentDate,23,'솔라 만의 가게와 등대','해변 카페와 제과점, 꽃집, 낚시용품점에 들어가 보세요. NPC와 대화하면 시점이 전환되고, 아이템 바에 담은 음료와 간식은 사용할 수 있어요. 등대 전망대와 해안 풍경도 새로 손봤어요.');
       add(currentDate,22,'계정으로 시작하기','처음 접속할 때 로그인이나 회원가입을 해요. 보낸 친구 요청과 수락한 친구를 계정에 저장해 다시 로그인해도 확인할 수 있어요.');
       add(currentDate,21,'브라우저에서 바로 플레이','게임 상세의 링크 공유로 원하는 게임을 열 수 있어요. 전체 화면 버튼과 터치 방향키를 추가로 손봤고, 탭으로 돌아오면 서버 연결을 바로 확인해요.');

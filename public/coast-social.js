@@ -1,4 +1,5 @@
 import * as T from './three.js';
+import {coastMaterial} from './coast-materials.js';
 import {cafe,cafeWalls,coastBenches,coastHeight} from './world.js';
 
 export function buildCoastSocial(scene,sign){
@@ -10,10 +11,12 @@ export function buildCoastSocial(scene,sign){
   const batches=new Map();
   const cube=new T.BoxGeometry(1,1,1);
   const cylinder=new T.CylinderGeometry(.5,.5,1,12);
-  function prop(parent,x,y,z,w,h,d,color,{shape=cube,glow=false}={}){
-    const key=glow?'lamp':color;
-    if(!materials.has(key)) materials.set(key,new T.MeshStandardMaterial({color,roughness:.78,
-      emissive:glow?0xffad66:0,emissiveIntensity:0}));
+  function prop(parent,x,y,z,w,h,d,color,{shape=cube,glow=false,finish=null}={}){
+    const key=glow?'lamp':color+':'+finish;
+    if(!materials.has(key)){
+      const options={color,roughness:glow?.32:.78,emissive:glow?0xffad66:0,emissiveIntensity:0};
+      materials.set(key,finish?coastMaterial(finish,options):new T.MeshStandardMaterial(options));
+    }
     const mesh=new T.Mesh(shape,materials.get(key));
     mesh.position.set(x,y,z);
     mesh.scale.set(w,h,d);
@@ -26,32 +29,56 @@ export function buildCoastSocial(scene,sign){
   }
   for(const [x,z,w,d,h] of cafeWalls){
     if(h<2){
-      prop(group,x,.48,z,w,.96,d,trim);
-      prop(group,x,1.01,z,w+.13,.12,d+.19,pale);
+      prop(group,x,.48,z,w,.96,d,trim,{finish:'wood'});
+      prop(group,x,1.01,z,w+.13,.12,d+.19,0xc1b291,{finish:'stone'});
       continue;
     }
     const window=(w<.3&&d<4)||(d<.3&&w<5);
     if(window){
-      prop(group,x,.49,z,w,.98,d,trim);
-      prop(group,x,2.98,z,w,.82,d,pale);
+      prop(group,x,.49,z,w,.98,d,trim,{finish:'wood'});
+      prop(group,x,2.98,z,w,.82,d,pale,{finish:'plaster'});
       const glass=new T.Mesh(cube.clone(),new T.MeshStandardMaterial({color:0x9eccbf,
-        transparent:true,opacity:.22,depthWrite:false,roughness:.18}));
+        transparent:true,opacity:.18,depthWrite:false,roughness:.12,metalness:.24}));
       glass.position.set(x,1.78,z);
       glass.scale.set(w*.72,1.6,d*.72);
       group.add(glass);
       for(const offset of [-.45,0,.45]){
         prop(group,x+(w>.3?w*offset:0),1.78,z+(d>.3?d*offset:0),.13,1.6,.13,trim);
       }
+      prop(group,x,1.04,z,w+.11,.076,d+.11,0xd2b088,{finish:'wood'});
+      prop(group,x,1.69,z,w+.021,.037,d+.021,trim);
       prop(group,x,2.53,z,w+.05,.095,d+.05,trim);
-    }else prop(group,x,h/2,z,w,h,d,pale);
+    }else prop(group,x,h/2,z,w,h,d,pale,{finish:'plaster'});
   }
   prop(group,0,3.47,0,11.98,.24,9.5,trim);
-  prop(group,0,3.63,0,11.7,.11,9.15,wood);
+  const standingSeam=new T.Shape();
+  standingSeam.moveTo(-6.39,0);
+  standingSeam.lineTo(0,.91);
+  standingSeam.lineTo(6.39,0);
+  standingSeam.lineTo(6.39,-.15);
+  standingSeam.lineTo(0,.73);
+  standingSeam.lineTo(-6.39,-.15);
+  standingSeam.closePath();
+  const roof=new T.Mesh(new T.ExtrudeGeometry(standingSeam,{depth:10.04,bevelEnabled:false}),
+    new T.MeshStandardMaterial({color:0x3a5254,roughness:.48,metalness:.16}));
+  roof.position.set(0,3.71,-5.02);
+  group.add(roof);
+  for(let i=0;i<17;i++){
+    const z=-4.8+i*.60;
+    for(const side of [-1,1]){
+      const seam=prop(group,side*3.18,4.2,z,6.45,.037,.032,0x667674);
+      seam.rotation.z=-side*.141;
+    }
+  }
+  for(const x of [-4.8,4.8]){
+    prop(group,x,.24,4.53,1.35,.48,.37,0x908577,{finish:'stone'});
+    prop(group,x,3.42,4.57,.17,.21,.44,wood,{finish:'wood'});
+  }
   for(let i=0;i<15;i++){
-    prop(group,0,.022,-4.36+i*.623,11.55,.046,.61,i%3?0xc4976f:0xb2835d);
+    prop(group,0,.022,-4.36+i*.623,11.55,.046,.61,i%3?0xc4976f:0xb2835d,{finish:'wood'});
   }
   for(let i=0;i<25;i++){
-    prop(group,9.65,.018,-5.88+i*.49,7.65,.045,.478,i%3?0x9f7459:0xb48361);
+    prop(group,9.65,.018,-5.88+i*.49,7.65,.045,.478,i%3?0x9f7459:0xb48361,{finish:'wood'});
   }
   for(let i=0;i<9;i++){
     prop(group,.09+(i-4)*.31,3.04,5.25,.306,.12,1.5,i%2?0xffe3b0:0xc06552);
@@ -65,7 +92,7 @@ export function buildCoastSocial(scene,sign){
   for(let i=0;i<6;i++) prop(group,-1.95+i*.24,1.13,-2.45,.15,.17,.15,
     i%2?0xcf755d:0xf8e8c9,{shape:cylinder});
   for(const [x,z] of [[3,-2],[3,2],[11,0]]){
-    prop(group,x,.68,z,1.25,.14,1.25,wood,{shape:cylinder});
+    prop(group,x,.68,z,1.25,.14,1.25,wood,{shape:cylinder,finish:'wood'});
     prop(group,x,.3,z,.14,.6,.14,steel,{shape:cylinder});
     prop(group,x,.79,z,.16,.15,.15,0xffcc80,{shape:cylinder,glow:true});
   }
@@ -93,8 +120,8 @@ export function buildCoastSocial(scene,sign){
       prop(bench,side*1.03,.23,0,.11,.46,.57,steel);
       prop(bench,side*1.17,.62,-.04,.09,.32,.52,steel);
     }
-    for(let i=0;i<4;i++) prop(bench,0,.46,-.24+i*.145,2.37,.08,.132,wood);
-    for(let i=0;i<3;i++) prop(bench,0,.68+i*.14,-.267,2.37,.122,.085,wood);
+    for(let i=0;i<4;i++) prop(bench,0,.46,-.24+i*.145,2.37,.08,.132,wood,{finish:'wood'});
+    for(let i=0;i<3;i++) prop(bench,0,.68+i*.14,-.267,2.37,.122,.085,wood,{finish:'wood'});
   }
   for(const [parent,props] of batches){
     for(const parts of props.values()){

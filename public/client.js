@@ -39,7 +39,10 @@ const maxPendingTicks=400;
 let coastAnimation, coastSocial, coastDay=1, districtIndex=-1, instance='', houseAppearance, houseDecor, raceFlags=[], lastFirework=0;
 let photo=false, savePhoto=false, photoRequest=0, photoUrl, noticeTimer, fallbackLook=false;
 const photoCameraPosition=new T.Vector3();
-const dayFog=new T.Color(0xdcb293);
+const dayFog=new T.Color(0x95b0c0), sunsetFog=new T.Color(0xc28d7c);
+const sunDay=new T.Color(0xffedcf), sunDusk=new T.Color(0xffa36f);
+const skyDay=new T.Color(0xb5d3ee), skyNight=new T.Color(0x6576a6);
+const coastGround=new T.Color(0x9b826c), defaultGround=new T.Color(0x70577b);
 const bubbles=new Map();
 const visited=new Set();
 const route=el('coast-destination');
@@ -330,7 +333,11 @@ function build(next) {
   camera.updateProjectionMatrix();
   light.position.set(...(onCoast?[75,55,-42]:[-6,12,7]));
   light.intensity=2.2;
-  scene.children.find(node=>node.isHemisphereLight).intensity=2.2;
+  light.color.setHex(0xffdfcc);
+  const hemisphere=scene.children.find(node=>node.isHemisphereLight);
+  hemisphere.intensity=2.2;
+  hemisphere.color.setHex(0xdbdeff);
+  hemisphere.groundColor.copy(defaultGround);
   if(onCoast){
     coastAnimation=buildCoast(scenery,sign,{beachLife:mode==='coast'});
     raceFlags=decorateCoast(scenery,sign,mode==='race');
@@ -1459,12 +1466,18 @@ if(renderer) {
     }
     for(const coin of coins) coin.rotation.z=time*.003;
     if(coastAnimation){
-      const day=coastAnimation(time/1000,Date.now(),lastFirework,predicted);
+      const {day,sunset,sun}=coastAnimation(time/1000,Date.now(),lastFirework,predicted);
       coastDay=day;
       coastSocial?.(day,predicted);
-      light.intensity=.24+day*2.1;
-      ambient.intensity=.58+day*1.65;
-      scene.fog.color.setHex(0x161e37).lerp(dayFog,day);
+      light.position.set(sun.x*100,Math.max(.16,sun.y)*100,sun.z*100);
+      light.color.copy(sunDay).lerp(sunDusk,sunset);
+      light.intensity=.03+day*(1.64+sunset*.59);
+      ambient.intensity=.78+day*.63;
+      ambient.color.copy(skyNight).lerp(skyDay,day);
+      ambient.groundColor.copy(defaultGround).lerp(coastGround,day);
+      const fog=scene.fog.color;
+      fog.copy(dayFog).lerp(sunsetFog,sunset*.73);
+      if(day<1) fog.multiplyScalar(.18+.82*day);
       extra.day(day);
     }
     renderer.render(scene,camera);

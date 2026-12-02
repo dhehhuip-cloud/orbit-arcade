@@ -1,4 +1,5 @@
 import * as T from './three.js';
+import {coastMaterial} from './coast-materials.js';
 import {coastHeight,townNPCs,townShops,shopWalls} from './world.js';
 
 const material=(color,roughness=.73)=>new T.MeshStandardMaterial({color,roughness});
@@ -41,12 +42,15 @@ export function coastShops(stage,box,sign){
   const fabric=[];
   for(const [index,shop] of townShops.entries()){
     const root=place(stage,shop.x,coastHeight(shop.x,shop.z),shop.z);
-    const wood=material(0x674d40), ceramic=material(index===0?0xbc6453:index===1?0x7d9780:0x557989);
+    const wood=coastMaterial('wood',{color:0x674d40,roughness:.83}), ceramic=material(index===0?0xbc6453:index===1?0x7d9780:0x557989);
     const plaster=material(0xf3e2cc), brass=material(0xd49b50,.38);
+    const stucco=coastMaterial('plaster',{color:shop.color,roughness:.92});
     box(root,0,.03,0,7.7,.14,5.9,0xbda18a);
     for(const [x,z,w,d,h] of shopWalls){
       const counter=h<2;
-      box(root,x,h/2,z,w,h,d,counter?0x845b44:shop.color);
+      const wall=box(root,x,h/2,z,w,h,d,counter?0x845b44:shop.color);
+      wall.material.dispose();
+      wall.material=counter?wood:stucco;
       if(counter) box(root,x,h,z,w+.12,.12,d+.16,0xe9c2a1);
     }
     make(root,roof(8.28,6.25),ceramic,0,3.61,-3.12);

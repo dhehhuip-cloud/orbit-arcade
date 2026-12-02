@@ -26,15 +26,30 @@ export function buildDistricts(group,sign,prop){
     const front=z+d/2,roof=floor+h;
     const stripe=[0x486f73,0xa85f4f,0x427f94,0xa37a4c][index%4];
 
-    box(x,floor+h/2-.60,z,w,h+1.20,d,shell);
+    prop(tower?'box':'stucco',x,floor+h/2-.60,z,w,h+1.20,d,shell);
     box(x,floor+.11,z,w+.86,.22,d+.86,shop?0xb5aa95:0xa3a395);
     box(x,floor+3.32,z,w+.20,.21,d+.20,trim);
     box(x,roof-.12,z,w+.38,.28,d+.38,trim);
+    const pitched=!tower&&index%4<2;
     box(x,roof+.02,z,w-.18,.14,d-.18,tower?0x62747b:0x877566);
+    if(pitched){
+      const rise=1.7+(index%3)*.37;
+      const slope=Math.atan2(rise,w/2);
+      const length=Math.hypot(rise,(w+.76)/2)+.19;
+      const tile=shop?[0x966050,0x5c6e66][index%2]:[0xa46652,0x8b6158][index%2];
+      prop('gable',x,roof,z,w,rise,d+.11,shell);
+      for(const side of [-1,1]){
+        prop('tiles',x+side*w*.25,roof+rise*.53,z,length,.16,d+1.03,tile,0,-side*slope);
+        box(x+side*(w/2+.34),roof+.10,z,.17,.16,d+1.14,tile);
+      }
+      prop('cylinder',x,roof+rise+.03,z,.28,d+1.1,.28,tile,0,0,Math.PI/2);
+    }
     for(const side of [-1,1]){
       box(x+side*(w/2-.16),floor+h/2,z,.34,h,.34,trim);
-      box(x+side*(w/2-.18),roof+.31,z,.34,.6,d,trim);
-      box(x,roof+.31,z+side*(d/2-.18),w,.6,.30,trim);
+      if(!pitched){
+        box(x+side*(w/2-.18),roof+.31,z,.34,.6,d,trim);
+        box(x,roof+.31,z+side*(d/2-.18),w,.6,.30,trim);
+      }
     }
 
     if(tower){
@@ -44,8 +59,8 @@ export function buildDistricts(group,sign,prop){
       box(x+w*.16,roof+1.54,z,.12,3.08,.12,0x889b9b);
       glow(x+w*.16,roof+3.1,z,.22,.20,.22,0xf19875);
     }else{
-      box(x-w*.22,roof+.54,z-d*.19,1.3,1.08,1.3,0x8a6c57);
-      box(x-w*.22,roof+1.11,z-d*.19,1.46,.12,1.46,trim);
+      box(x-w*.22,roof+.54+(pitched?1.12:0),z-d*.19,1.3,1.08,1.3,0x8a6c57);
+      box(x-w*.22,roof+1.11+(pitched?1.12:0),z-d*.19,1.46,.12,1.46,trim);
       if(!shop) box(x+w*.26,roof+.46,z+.4,1.45,.92,1.7,0xa1a99a);
     }
 
