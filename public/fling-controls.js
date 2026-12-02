@@ -7,7 +7,7 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
   const label=document.getElementById('fling-label');
   const escape=document.getElementById('fling-safe');
   const stats=document.getElementById('fling-stats');
-  const direction=new T.Vector3(),eye=new T.Vector3(),at=new T.Vector3(),size=new T.Vector3(),localRay=new T.Ray();
+  const direction=new T.Vector3(),eye=new T.Vector3(),at=new T.Vector3(),prediction=new T.Vector3(),serverAim=new T.Vector3(),size=new T.Vector3(),localRay=new T.Ray();
   const hit=new T.Vector3(),bounds=new T.Box3(),inverse=new T.Quaternion();
   const holdActions=['fling-throw','fling-near','fling-far','fling-rotate','fling-link','fling-unlink'].map(id=>document.getElementById(id));
   let state,rotation=false,turn=[0,0],range=6,nextSend=0,tap,hover,lastHold=null,lastInspect=0,active=false,soundTime=0,audio;
@@ -61,7 +61,7 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
   viewport.addEventListener('pointerdown',event=>{
     if(!enabled()||event.pointerType==='touch') return;
     if(event.button===2){event.preventDefault();throwProp();}
-    if(event.button===0) tap=[event.pointerId,event.clientX,event.clientY,0];
+    if(event.button===0&&document.pointerLockElement!==viewport) tap=[event.pointerId,event.clientX,event.clientY,0];
   });
   viewport.addEventListener('pointermove',event=>{
     if(tap&&event.pointerId===tap[0]) tap[3]+=Math.hypot(event.movementX,event.movementY);
@@ -73,9 +73,9 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
   viewport.addEventListener('pointercancel',()=>{tap=null;});
   viewport.addEventListener('contextmenu',event=>{if(active) event.preventDefault();});
   document.addEventListener('mousedown',event=>{
-    if(document.pointerLockElement!==viewport||!enabled()||viewport.contains(event.target))return;
+    if(document.pointerLockElement!==viewport||!enabled())return;
     if(event.button===0)toggle();
-    if(event.button===2)throwProp();
+    if(event.button===2&&!viewport.contains(event.target))throwProp();
   });
   socket.on('fling-state',packet=>{
     if(!active||state&&state.scope===packet.scope&&packet.revision<state.revision)return;
@@ -103,12 +103,15 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
       }
     }
   });
+  function directionAt(target,[yaw,pitch]){
+    return target.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
+  }
   function inspect(p){
+
     const geometry=view();
     if(!geometry) return null;
     eye.set(p.x,p.y+1.49,p.z);
-    const [yaw,pitch]=aim();
-    direction.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
+    directionAt(direction,aim());
     const ray=new T.Ray(eye,direction);
     let distance=flingTuning.reach,result=null;
     for(const [x,y,z,w,h,d] of flingStatic){
@@ -153,10 +156,27 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
     },
     draw(p,now,dt){
       if(!active||!p)return;
-      view()?.render(dt,now);
+      const current=hold();
+      const engaged=enabled();
+      const angles=engaged&&current?aim():null;
+      eye.set(p.x,p.y+1.49,p.z);
+      prediction.set(0,0,0);
+      if(angles&&typeof current.id==='number'){
+        directionAt(direction,angles);
+        directionAt(serverAim,current.aim);
+        prediction.copy(direction).multiplyScalar(range).addScaledVector(serverAim,-current.length).clampLength(0,1.1);
+        if(flingStatic.some(([x,y,z,w,h,d])=>{
+          size.set(w/2,h/2,d/2);at.set(x,y,z);
+          bounds.min.copy(at).sub(size);bounds.max.copy(at).add(size);
+          return localRay.set(eye,direction).intersectBox(bounds,hit)&&hit.distanceTo(eye)<range+.45;
+        })) prediction.set(0,0,0);
+      }
+      view()?.render(dt,now,eye,identity(),current?.id,prediction);
+      if(angles&&now>nextSend){
+        if(send('aim',[angles,range,turn])) {nextSend=now+50;turn=[0,0];}
+      }
       if(now<lastInspect+55)return;
       lastInspect=now;
-      const current=hold();
       const target=enabled()&&!current?inspect(p):null;
       if(target!==hover){view()?.highlight(target);hover=target;}
       const text=p.flingRecover?'잡혔어요 · G로 탈출':current?rotation?'회전 중 · R로 조준 복귀':view()?.objects[current.id]?.type.name??'플레이어':
@@ -167,9 +187,6 @@ export function bindFlingControls(socket,{viewport,enabled,player,identity,angle
       escape.textContent=p.flingRecover?'탈출 [G]':p.flingSafe?'안전 모드 켜짐':'안전 모드 꺼짐';
       escape.setAttribute('aria-pressed',String(p.flingSafe));
       stats.textContent=flingSafe(p.x,p.z)?'보호 구역':(state?.hits??0)+'회 표적 명중';
-      if(current&&enabled()&&now>nextSend){
-        if(send('aim',[aim(),range,turn])) {nextSend=now+90;turn=[0,0];}
-      }
     }
   };
 }

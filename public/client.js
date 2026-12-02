@@ -298,8 +298,8 @@ function syncScreens(){
 let flingView=null,priorFlingView;
 let flingQuality=localStorage.getItem('orbit-fling-quality')??'auto';
 const flingPresets={
-  low:{ratio:.8,far:85,fog:.012,shadow:0},
-  normal:{ratio:1.05,far:135,fog:.0068,shadow:0},
+  low:{ratio:.64,far:70,fog:.012,shadow:0},
+  normal:{ratio:.9,far:112,fog:.0068,shadow:0},
   high:{ratio:1.30,far:170,fog:.0055,shadow:1024},
   ultra:{ratio:1.48,far:210,fog:.0047,shadow:1536},
   cinematic:{ratio:1.65,far:260,fog:.0041,shadow:2048}
@@ -952,7 +952,7 @@ addEventListener('keydown',e=>{
   }
   if(e.code==='KeyV'&&!e.repeat&&mode!=='arena') toggleView();
   if(!e.repeat&&!photo&&(flingControls.key(e.code)||expansion.key(e.code))) return;
-  if(e.code==='KeyC'&&!e.repeat) togglePointerLock();
+  if(e.code==='KeyC'&&!e.repeat){e.preventDefault();togglePointerLock();}
   if(!photo&&e.code==='KeyE'&&nearest) details(nearest.id);
   if(!e.repeat&&(!photo||e.code==='KeyP')) extra.key(e.code);
   if(photo&&e.code.startsWith('Shift')) pressed.add(e.code);
@@ -1050,6 +1050,8 @@ function releasePointer(){
 function updatePointerControls(){
   const locked=document.pointerLockElement===viewport;
   el('shift-lock').setAttribute('aria-pressed',String(locked||fallbackLook));
+  el('fling-lock').setAttribute('aria-pressed',String(locked||fallbackLook));
+  el('fling-lock').textContent=locked?'고정 해제 [C]':fallbackLook?'드래그 조준 [C]':'마우스 고정 [C]';
   el('shift-lock').textContent=locked?'쉬프트락 해제 [C]':fallbackLook?'드래그 조준 해제 [C]':'쉬프트락 [C]';
   el('crosshair').hidden=mode!=='fling'&&!firstPerson&&!locked&&!fallbackLook;
 }
@@ -1077,7 +1079,11 @@ async function togglePointerLock(){
     pointerLockFailed();
   }
 }
-el('shift-lock').onclick=togglePointerLock;
+el('shift-lock').onclick=()=>{
+  if(el('world-menu').open) el('world-menu').close();
+  togglePointerLock();
+};
+el('fling-lock').onclick=togglePointerLock;
 document.addEventListener('pointerlockerror',pointerLockFailed);
 document.addEventListener('pointerlockchange',()=>{
   if(world.hidden||document.querySelector('dialog[open]')||!el('chat-body').hidden) releasePointer();
@@ -1434,15 +1440,15 @@ if(renderer) {
     performanceTime+=frameMs;
     frameCount++;
     if(frameMs>23) slowFrames++;
-    if(performanceTime<1600) return;
+    if(performanceTime<(mode==='fling'?420:1600)) return;
     const current=renderer.getPixelRatio(),maxRatio=resolutionCap();
     if(slowFrames/frameCount>.32){
       fastWindows=0;
-      const lower=Math.max(.60,current-.13);
+      const lower=Math.max(mode==='fling'?.48:.60,current-.13);
       if(lower<current) renderer.setPixelRatio(lower);
     }else if(performanceTime/frameCount<17.6){
       fastWindows++;
-      if(fastWindows>=4&&current<maxRatio){
+      if(fastWindows>=(mode==='fling'?12:4)&&current<maxRatio){
         renderer.setPixelRatio(Math.min(maxRatio,current+.1));
         fastWindows=0;
       }
@@ -1615,7 +1621,7 @@ if(renderer) {
       }
       const snap=firstPerson||previousPrediction!==predicted||previousView!==firstPerson;
       if(photo) camera.position.copy(photoCameraPosition);
-      else if(snap||mode==='coast'&&atLighthouseDeck(mine)) camera.position.copy(target);
+      else if(snap||mode==='fling'||mode==='coast'&&atLighthouseDeck(mine)) camera.position.copy(target);
       else camera.position.lerp(target,1-Math.exp(-dt*22));
       if(mode==='mine'&&!photo){
         camera.position.x=T.MathUtils.clamp(camera.position.x,-24,24);

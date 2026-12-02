@@ -419,7 +419,7 @@ export function buildFlingView(stage,sign){
       return true;
     },
     receive(packet){if(!data||packet.revision>=data.revision) data=packet;},
-    render(dt,time){
+    render(dt,time,eye,localId,heldId,prediction){
       pond.material.opacity=.75+Math.sin(time*.001)*.05;
       for(const rotor of moving) rotor.rotation.x=time*.008;
       if(!data) return;
@@ -427,9 +427,13 @@ export function buildFlingView(stage,sign){
       objects.forEach(({mesh,shadow,type},i)=>{
         const row=data.objects[i];
         if(!row) return;
-        a.set(...row.slice(0,3));q.set(...row.slice(3,7));
+        a.set(row[0],row[1],row[2]);q.set(row[3],row[4],row[5],row[6]);
+        if(i===heldId) a.add(prediction);
+        const visible=i===heldId||a.distanceToSquared(eye)<2601;
+        mesh.visible=visible;
+        shadow.visible=visible&&a.distanceToSquared(eye)<1024;
         if(!havePose||mesh.position.distanceToSquared(a)>81){mesh.position.copy(a);mesh.quaternion.copy(q);}
-        else{mesh.position.lerp(a,blend);mesh.quaternion.slerp(q,blend);}
+        else{mesh.position.lerp(a,i===heldId?1-Math.exp(-dt*42):blend);mesh.quaternion.slerp(q,blend);}
         shadow.position.set(mesh.position.x,.052,mesh.position.z);
         shadow.material.opacity=.18*T.MathUtils.clamp(1-(mesh.position.y-type.size[1]/2)/8,0,1);
       });
@@ -442,7 +446,9 @@ export function buildFlingView(stage,sign){
       for(const [owner,hold] of Object.entries(data.holds)){
         const object=objects[hold.id]?.mesh??dolls.get(hold.id)?.parts[0];
         if(!object)continue;
-        a.set(...hold.eye);a.y-=.27;
+        if(owner===localId) a.copy(eye);
+        else a.set(...hold.eye);
+        a.y-=.27;
         b.set(...hold.pivot).applyQuaternion(object.quaternion).add(object.position);
         cable(owner,0x77ffe2,a,b);live.add(owner);
       }

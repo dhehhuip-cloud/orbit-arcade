@@ -407,3 +407,5 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
 #fling-peer-list li{display:flex;flex-wrap:wrap;gap:.38rem;align-items:center}
 #fling-peer-list li b{flex-basis:100%}
 #fling-peer-list select{background:#172b3a;color:inherit;border:1px solid #547785;border-radius:6px;padding:.4rem}
+
+@media(pointer:coarse) and (hover:none){#fling-lock{display:none}}
