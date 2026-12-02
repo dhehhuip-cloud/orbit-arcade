@@ -49,8 +49,8 @@ async function sync(data,db,request) {
     }
     party=await activeParty(query,account);
   }else{
-    const cookie=cookieToken(request);
-    const sessionDigest=cookie?await digest(cookie):'';
+    const session=requestSession(request);
+    const sessionDigest=session?await digest(session):'';
     // Resolve identity and the simulation's related records in the same D1 read.
     row=await query(`
       WITH session AS (SELECT profile_id FROM orbit_sessions WHERE digest=?),
@@ -395,18 +395,34 @@ async function sync(data,db,request) {
   return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now},{headers:{'Cache-Control':'no-store'}});
 }
 
+async function apiRequest(request,db,url){
+  const origin=request.headers.get('Origin');
+  const pages=isPagesRequest(request);
+  if(origin&&origin!==url.origin&&!pages) return json({error:'요청 주소를 확인해 주세요.'},403);
+  const path=url.pathname;
+  const allowed=path==='/api/account/me'?'GET':'POST';
+  let response;
+  if(request.method==='OPTIONS'&&pages&&request.headers.get('Access-Control-Request-Method')===allowed){
+    response=new Response(null,{status:204,headers:{
+      'Access-Control-Allow-Methods':allowed,
+      'Access-Control-Allow-Headers':'Content-Type, Authorization',
+      'Access-Control-Max-Age':'86400'
+    }});
+  }else if(request.method!==allowed) response=json({error:'지원하지 않는 요청이에요.'},405);
+  else if(path==='/api/sync'){
+    const data=await readJson(request,24576);
+    response=data&&typeof data==='object'?await sync(data,db,request):json({},400);
+  }else response=await accountRequest(request,db,path.slice('/api/account/'.length));
+  response.headers.append('Vary','Origin');
+  if(pages) response.headers.set('Access-Control-Allow-Origin',pagesOrigin);
+  return response;
+}
+
 export default {
   async fetch(request,env) {
     const url=new URL(request.url);
     const path=url.pathname;
-    if(path.startsWith('/api/account/')) {
-      return accountRequest(request,env.DB,path.slice('/api/account/'.length));
-    }
-    if(path==='/api/sync' && request.method==='POST') {
-      const data=await readJson(request,24576);
-      if(!data||typeof data!=='object') return new Response(null,{status:400});
-      return sync(data,env.DB,request);
-    }
+    if(path==='/api/sync'||path.startsWith('/api/account/')) return apiRequest(request,env.DB,url);
     if(path==='/health') return Response.json({ready:!!env.DB});
     if(path==='/Orbit-Arcade-Setup.cmd'){
       if(!['https:','http:'].includes(url.protocol)||!/^[a-z0-9.-]+$/i.test(url.hostname)) return new Response(null,{status:400});

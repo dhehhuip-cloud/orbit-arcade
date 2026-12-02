@@ -4,13 +4,17 @@ const digest=async token=>hex(await crypto.subtle.digest('SHA-256',encode.encode
 const sessionCookie='orbit_account';
 const cookieToken=request=>request.headers.get('Cookie')?.match(/(?:^|;\s*)orbit_account=([a-f0-9]{64})(?:;|$)/)?.[1];
 const cookie=(value,age)=>sessionCookie+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
-const persistent=(token)=>cookie(token,34560000);
+const sessionAge=34560000;
+const pagesOrigin='https://dhehhuip-cloud.github.io';
+const isPagesRequest=request=>request.headers.get('Origin')===pagesOrigin;
+const requestSession=request=>isPagesRequest(request)?
+  request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]:cookieToken(request);
 const json=(data,status=200,setCookie)=>Response.json(data,{status,headers:{
   'Cache-Control':'no-store',...(setCookie?{'Set-Cookie':setCookie}:{})
 }});
 const sql=(db,statement,...args)=>db.prepare(statement).bind(...args);
 async function sessionAccount(request,db) {
-  const token=cookieToken(request);
+  const token=requestSession(request);
   return token?sql(db,'SELECT profile_id FROM orbit_sessions WHERE digest=?',await digest(token)).first():null;
 }
 async function passwordHash(password,salt) {
@@ -41,17 +45,16 @@ async function accountRequest(request,db,action) {
   if(action==='me' && request.method==='GET') {
     const current=await sessionAccount(request,db);
     const account=current?await sql(db,'SELECT username FROM orbit_accounts WHERE profile_id=?',current.profile_id).first():null;
-    return json({username:account?.username??null},200,account?persistent(cookieToken(request)):undefined);
+    const cookies=account&&!isPagesRequest(request)?cookie(cookieToken(request),sessionAge):undefined;
+    return json({username:account?.username??null},200,cookies);
   }
   if(request.method!=='POST') return json({error:'지원하지 않는 요청이에요.'},405);
-  const origin=request.headers.get('Origin');
-  if(origin && origin!==new URL(request.url).origin) return json({error:'요청 주소를 확인해 주세요.'},403);
   const data=await readJson(request);
   if(!data) return json({error:'입력 내용을 확인해 주세요.'},400);
-  const previous=cookieToken(request);
+  const previous=requestSession(request);
   if(action==='logout') {
     if(previous) await sql(db,'DELETE FROM orbit_sessions WHERE digest=?',await digest(previous)).run();
-    return json({username:null},200,cookie('',0));
+    return json({username:null},200,isPagesRequest(request)?undefined:cookie('',0));
   }
   if(!['login','signup'].includes(action)) return json({error:'페이지를 찾을 수 없어요.'},404);
   const username=typeof data.username==='string'?data.username.trim().toLowerCase():'';
@@ -90,5 +93,6 @@ async function accountRequest(request,db,action) {
     throw error;
   }
   if(action==='login') await sql(db,'DELETE FROM orbit_login_limits WHERE bucket=?',bucket).run();
-  return json({username},200,persistent(token));
+  if(isPagesRequest(request)) return json({username,sessionToken:token});
+  return json({username},200,cookie(token,sessionAge));
 }

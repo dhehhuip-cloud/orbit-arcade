@@ -1,4 +1,4 @@
-import {clearModes,coastStops,fishSpecies,secrets,cafeMenu,vehicles,wardrobe} from '/world.js';
+import {clearModes,coastStops,fishSpecies,secrets,cafeMenu,vehicles,wardrobe} from './world.js';
 
 export const countBits=value=>(value??0).toString(2).replaceAll('0','').length;
 export const raceTime=ms=>Number.isFinite(ms)&&ms>0?(ms/1000).toFixed(2)+'초':'—';

@@ -1,5 +1,5 @@
-import {games,vehicles,fishSpecies,near,fishingPier,secrets,raceRoute,coastStops,metroClues,metroGates,metroLimit,houseSofa,cafeMenu,coastSeats,atCafeCounter,onCoastFoot} from '/world.js';
-import {achievements,bestSplits,raceTime} from '/journal.js';
+import {games,vehicles,fishSpecies,near,fishingPier,secrets,raceRoute,coastStops,metroClues,metroGates,metroLimit,houseSofa,cafeMenu,coastSeats,atCafeCounter,onCoastFoot} from './world.js';
+import {achievements,bestSplits,raceTime} from './journal.js';
 const el=id=>document.getElementById(id);
 function updateLabel(id,value){
   const label=el(id);

@@ -1,5 +1,5 @@
-import * as T from '/three.js';
-import {cafe,cafeWalls,coastBenches,coastHeight} from '/world.js';
+import * as T from './three.js';
+import {cafe,cafeWalls,coastBenches,coastHeight} from './world.js';
 
 export function buildCoastSocial(scene,sign){
   const group=new T.Group();

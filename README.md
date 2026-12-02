@@ -2,7 +2,7 @@
 
 솔라 만 관광, 친구 파티, 코인 노다지, 달빛 알 구조대와 펄스 아레나가 있는 3D 브라우저 게임입니다. 이 저장소에는 v20의 게임 클라이언트, 서버와 D1 스키마가 들어 있습니다.
 
-**[Orbit Arcade 플레이](https://orbit-arcade.dhehhuip.chatgpt.site/)** — 현재 운영 중인 공개 게임입니다. 친구에게는 이 링크를 공유하세요. ChatGPT 계정 없이 입장할 수 있으며, 친구 등록에는 Orbit Arcade 계정을 사용합니다.
+**[Orbit Arcade 플레이](https://dhehhuip-cloud.github.io/orbit-arcade/)** — 현재 운영 중인 공개 게임입니다. 친구에게는 이 링크를 공유하세요. ChatGPT 계정 없이 입장할 수 있으며, 친구 등록에는 Orbit Arcade 계정을 사용합니다.
 
 ## 소스 받기
 
@@ -26,9 +26,13 @@ npx wrangler dev
 
 브라우저에서 [http://localhost:8787](http://localhost:8787)을 엽니다. 로컬 계정과 저장 기록은 프로젝트의 .wrangler 폴더에 저장됩니다.
 
-## GitHub에서 배포하기
+## GitHub Pages 배포
 
-GitHub 저장소에서 소스와 변경 이력을 관리합니다. 플레이어는 실행 중인 Cloudflare Worker의 URL에 접속합니다. Worker가 게임 화면과 로그인, 저장, 멀티플레이 API를 한 주소에서 제공합니다.
+main에 변경이 올라오면 Publish Orbit Arcade Pages 워크플로가 게임 화면을 GitHub Pages에 배포합니다. Pages에서 게임을 열면 로그인, 저장, 실시간 멀티플레이는 운영 API와 기존 D1을 사용합니다. 기존 플레이어는 같은 게임 아이디로 로그인할 수 있습니다.
+
+## 별도 Cloudflare Worker 배포
+
+GitHub Actions로 독립 Worker도 배포할 수 있습니다. Worker는 화면과 로그인, 저장, 멀티플레이 API를 같은 주소에서 제공합니다.
 
 1. 새 GitHub 저장소를 만들거나 기존 저장소를 지정합니다. 소스를 비공개로 관리하면서 게임 URL은 공개할 수 있습니다.
 2. Cloudflare에서 D1 데이터베이스 orbit-arcade를 만들고 ID를 확인합니다.

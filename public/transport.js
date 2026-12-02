@@ -1,4 +1,6 @@
-window.io=({auth})=>{
+import {apiFetch} from './api.js';
+
+export function createSocket({auth}){
   const listeners=new Map();
   const queue=[];
   let generation=0,timer,controller,id,cursor=0,serial=0,inFlight=null,online,failures=0;
@@ -47,7 +49,7 @@ window.io=({auth})=>{
       if(socket.connected&&!inFlight&&queue.length) inFlight={serial:++serial,events:queue.splice(0,8)};
       if(socket.connected) delay=interactive?60:document.hidden?600:130;
       if(interactive) minimum=12;
-      const response=await fetch('/api/sync',{
+      const response=await apiFetch('/api/sync',{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({...socket.auth,join:!socket.connected,previous:id,id,...movement,cursor,
           actionBatch:inFlight?.serial,events:socket.connected?(inFlight?.events??[]):[]}),

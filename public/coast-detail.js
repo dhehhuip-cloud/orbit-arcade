@@ -1,5 +1,5 @@
-import * as T from '/three.js';
-import {coastBuildings,coastHeight,coastShore} from '/world.js';
+import * as T from './three.js';
+import {coastBuildings,coastHeight,coastShore} from './world.js';
 
 const waterfront=[0xe7c0a1,0xe6d2ae,0xd9a695,0xc6d9d4];
 const residential=[0xd4d1bb,0xb5c1b8,0xe0c4a2,0xc8a99d];

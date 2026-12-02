@@ -1,17 +1,19 @@
-import * as T from '/three.js';
-import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,scenicRoute,pulseTools,arenaWalls} from '/world.js';
-import {buildCoast} from '/coast.js';
-import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from '/experiences.js';
-import {createMotionClock,createRemoteMotion,positionPassenger} from '/motion.js';
-import {motionDiagnostics} from '/diagnostics.js';
-import {bindExperiences} from '/extras-ui.js';
-import {buildCoastSocial} from '/coast-social.js';
-import {bindCoastAudio} from '/coast-audio.js';
-import {addAvatarLimbs,animateAvatar} from '/avatar-actions.js';
-import {buildExpansion,bindExpansion,createPet,animatePet} from '/expansion.js';
-import {eggModel} from '/adventures-view.js';
-import {bindReleaseNotes} from '/release-notes.js';
-import {raceTime} from '/journal.js';
+import * as T from './three.js';
+import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,scenicRoute,pulseTools,arenaWalls} from './world.js';
+import {buildCoast} from './coast.js';
+import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from './experiences.js';
+import {createMotionClock,createRemoteMotion,positionPassenger} from './motion.js';
+import {motionDiagnostics} from './diagnostics.js';
+import {bindExperiences} from './extras-ui.js';
+import {buildCoastSocial} from './coast-social.js';
+import {bindCoastAudio} from './coast-audio.js';
+import {addAvatarLimbs,animateAvatar} from './avatar-actions.js';
+import {buildExpansion,bindExpansion,createPet,animatePet} from './expansion.js';
+import {eggModel} from './adventures-view.js';
+import {bindReleaseNotes} from './release-notes.js';
+import {raceTime} from './journal.js';
+import {apiFetch,saveAccountSession} from './api.js';
+import {createSocket} from './transport.js';
 const el=id=>document.getElementById(id);
 const viewport=el('viewport');
 const diagnostics=motionDiagnostics(el('motion-diagnostics'),
@@ -151,7 +153,7 @@ function recent(game){
 let token=localStorage.getItem('orbit-token')||'';
 el('name').value=localStorage.getItem('orbit-name')||'';
 const auth=()=>({token,name:el('name').value});
-const socket=io({auth:auth()});
+const socket=createSocket({auth:auth()});
 const scene=new T.Scene();
 let renderer;
 try {
@@ -1374,12 +1376,13 @@ async function submitAccount(action,button,data={}){
   button.disabled=true;
   el('account-status').textContent='';
   try {
-    const response=await fetch('/api/account/'+action,{
+    const response=await apiFetch('/api/account/'+action,{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
     });
     const result=await response.json();
     if(!response.ok) throw Error(result.error||'계정 요청을 처리하지 못했어요.');
     username=result.username;
+    saveAccountSession(result.sessionToken);
     if(action==='signup') localStorage.removeItem('orbit-token');
     token=localStorage.getItem('orbit-token')||'';
     el('name').value='';
@@ -1401,7 +1404,7 @@ accountForm.onsubmit=event=>{
   });
 };
 el('account-logout').onclick=()=>submitAccount('logout',el('account-logout'));
-fetch('/api/account/me',{cache:'no-store'}).then(response=>response.json()).then(result=>{
+apiFetch('/api/account/me').then(response=>response.json()).then(result=>{
   username=result.username??null;
   displayAccount();
 }).catch(()=>{});

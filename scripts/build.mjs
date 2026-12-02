@@ -3,6 +3,7 @@ const files={
   '/':['public/index.html','text/html'],
   '/style.css':['public/style.css','text/css'],
   '/client.js':['public/client.js','text/javascript'],
+  '/api.js':['public/api.js','text/javascript'],
   '/diagnostics.js':['public/diagnostics.js','text/javascript'],
   '/motion.js':['public/motion.js','text/javascript'],
   '/transport.js':['public/transport.js','text/javascript'],
@@ -26,6 +27,18 @@ const files={
 };
 const assets={};
 for(const [url,[file,type]] of Object.entries(files)) assets[url]=[type+'; charset=utf-8',await readFile(file,'utf8')];
+if(process.argv.includes('--pages')){
+  await mkdir('dist/pages',{recursive:true});
+  const csp="default-src 'self'; connect-src 'self' https://orbit-arcade.dhehhuip.chatgpt.site; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'";
+  await Promise.all(Object.entries(assets).map(([url,[,body]])=>{
+    const name=url==='/'?'index.html':url.slice(1);
+    if(url==='/') body=body.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">');
+    if(url==='/Orbit-Arcade-Setup.cmd') body=body.replace('__ORBIT_ORIGIN__','https://dhehhuip-cloud.github.io/orbit-arcade');
+    return writeFile('dist/pages/'+name,body);
+  }));
+  await writeFile('dist/pages/.nojekyll','');
+  process.exit(0);
+}
 await mkdir('dist/server',{recursive:true});
 const world=assets['/world.js'][1];
 const account=await readFile('worker/account.js','utf8');

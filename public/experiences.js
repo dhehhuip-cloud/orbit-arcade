@@ -1,5 +1,5 @@
-import * as T from '/three.js';
-import {coastHeight,raceRoute,houseThemes,houseSofa,metroClues,metroGates,metroLines,metroColumns,metroTrains,secrets,vehicles} from '/world.js';
+import * as T from './three.js';
+import {coastHeight,raceRoute,houseThemes,houseSofa,metroClues,metroGates,metroLines,metroColumns,metroTrains,secrets,vehicles} from './world.js';
 
 function block(root,x,y,z,w,h,d,color,glow=false){
   const material=glow?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.78});

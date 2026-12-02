@@ -1,4 +1,4 @@
-import {coastShore} from '/world.js';
+import {coastShore} from './world.js';
 
 const fade=(distance,range)=>{
   const t=Math.max(0,1-distance/range);

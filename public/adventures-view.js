@@ -1,5 +1,5 @@
-import * as T from '/three.js';
-import {coastHeight,coastCrab,coastStops,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from '/world.js';
+import * as T from './three.js';
+import {coastHeight,coastCrab,coastStops,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
 const add=(parent,obj,x,y,z)=>{obj.position.set(x,y,z);parent.add(obj);return obj;};
 const group=(parent,x=0,y=0,z=0)=>add(parent,new T.Group(),x,y,z);
 const solid=(geometry,color,glow=0)=>new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.66,emissive:glow,emissiveIntensity:.45}));

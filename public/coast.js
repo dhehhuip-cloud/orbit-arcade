@@ -1,6 +1,6 @@
-import * as T from '/three.js';
-import {coastHeight,coastShore,coastStops} from '/world.js';
-import {buildBeach,buildBeachLife,buildDistricts,scallopGeometry} from '/coast-detail.js';
+import * as T from './three.js';
+import {coastHeight,coastShore,coastStops} from './world.js';
+import {buildBeach,buildBeachLife,buildDistricts,scallopGeometry} from './coast-detail.js';
 
 export function buildCoast(group,sign,{beachLife=true}={}) {
   const sunPosition=new T.Vector3(510,95,-270);

@@ -1,8 +1,8 @@
-import * as T from '/three.js';
+import * as T from './three.js';
 import {townNPCs,townShops,coastHouseDoor,mineDoor,houseExit,mineExit,mineOres,eggSites,eggNest,eggHatchlings,
   arenaWalls,arenaBots,arenaSize,coastStops,coastHeight,near,onCoastFoot,cafe,teleportCost,petCost,coastCrab,
-  oreTiers,pickaxes,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe} from '/world.js';
-import {coastSights,mineScene,eggScene,bindNpcVoice} from '/adventures-view.js';
+  oreTiers,pickaxes,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe} from './world.js';
+import {coastSights,mineScene,eggScene,bindNpcVoice} from './adventures-view.js';
 
 const el=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -333,7 +333,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
         button('후기 저장',()=>socket.emit('feedback',[Number(score.value),category.value])),
         ...feedback.map(item=>node('p',item.category+' · '+item.average+'/5 · '+item.total+'명')));
     }else if(view==='install'){
-      const download=Object.assign(node('a','Windows Setup 다운로드'),{href:'/Orbit-Arcade-Setup.cmd',download:''});
+      const download=Object.assign(node('a','Windows Setup 다운로드'),{href:'./Orbit-Arcade-Setup.cmd',download:''});
       content.replaceChildren(node('p','Windows에서는 Setup을 실행하면 시작 메뉴에 Orbit Arcade가 추가돼요.'),
         download,node('p','Android Chrome에서는 메뉴에서 홈 화면에 추가를 선택하세요. iPhone Safari에서는 공유 메뉴의 홈 화면에 추가를 사용하세요.'));
     }

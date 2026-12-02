@@ -1,4 +1,4 @@
-import * as T from '/three.js';
+import * as T from './three.js';
 
 export function addAvatarLimbs(shell,box,color){
   const legs=[],arms=[];

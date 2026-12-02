@@ -1,12 +1,11 @@
 {
-  "id": "/",
   "name": "Orbit Arcade",
   "short_name": "Orbit Arcade",
   "lang": "ko",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#151b2b",
   "theme_color": "#17253a",
-  "icons": [{"src":"/orbit-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "icons": [{"src":"./orbit-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
 }
