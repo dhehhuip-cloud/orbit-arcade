@@ -1,4 +1,4 @@
-import {inventoryItems,townShops,atShopCounter,games,vehicles,fishSpecies,near,fishingPier,secrets,raceRoute,coastStops,metroClues,metroGates,metroLimit,houseSofa,cafeMenu,coastSeats,atCafeCounter,onCoastFoot} from './world.js';
+import {inventoryItems,townShops,atShopCounter,games,vehicles,fishSpecies,near,fishingPier,secrets,raceRoute,coastStops,metroClues,metroGates,metroLimit,houseSofa,cafeMenu,coastSeats,atCafeCounter,onCoastFoot,windCards,windRoutes,windMask,windCount,nearWindCard,windBadges,windMedalTier} from './world.js';
 import {achievements,bestSplits,raceTime} from './journal.js';
 const el=id=>document.getElementById(id);
 function updateLabel(id,value){
@@ -14,12 +14,13 @@ const button=(text,click)=>{
   return control;
 };
 
-export function bindExperiences(socket,{releasePointer,clearControls,photoMode}){
+export function bindExperiences(socket,{releasePointer,clearControls,photoMode,guideWind}){
   const dialog=el('extras-dialog');
   const content=el('extras-content');
   const status=el('extras-status');
   const partyButtons=[el('party-open'),el('game-party')];
   let view='',account={},player,players=[],party={},hint='',phase='',audio;
+  let windCard,windResult;
   let clueNotes=[],seatChoice=null,order=null,orderRetry,gestureKey='';
   const canGesture=p=>p&&p.mode!=='hub'&&p.ground&&!p.ride&&!p.passenger&&!p.sitting;
   function send(event,detail){socket.emit(event,detail);}
@@ -77,6 +78,43 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
         render();
       }
     },4000);
+  }
+  const windMedals=['기록 없음','동','은','금'];
+  const bestWind=()=>{
+    try{return JSON.parse(account.wind_bests??'[]');}
+    catch{return [];}
+  };
+  function windDirection(card){
+    guideWind(card.id);
+    dialog.close();
+  }
+  function startWind(card){
+    guideWind(card.id);
+    dialog.close();
+    send('wind-start',card.id);
+  }
+  function windRouteRow(course,index){
+    const row=document.createElement('details');
+    row.className='wind-route';
+    const label=document.createElement('summary');
+    const count=windCount((account.postcards??0)&windMask(index));
+    label.textContent=course.name+' · '+count+'/4';
+    const [first,...others]=windCards.slice(index*4,index*4+4);
+    const best=bestWind()[index]??0;
+    const thresholds=course.limits.map((seconds,i)=>windMedals[3-i]+' '+seconds+'초').join(' · ');
+    row.append(label,text(thresholds+' 이내'),text(best?'개인 최고 '+timeText(best)+' · '+windMedals[windMedalTier(index,best)]:'아직 완주 기록이 없어요.'));
+    if(onCoastFoot(player??{})&&!player.sitting&&!player.windRun&&nearWindCard(player,first)){
+      row.append(button('타임어택 시작',()=>startWind(first)));
+    }
+    for(const card of [first,...others]){
+      const item=text(((account.postcards??0)&(1<<card.id)?'✓ ':'○ ')+card.title+' ');
+      if(player?.mode==='coast') item.append(button('지도',()=>windDirection(card)));
+      if((account.postcards??0)&(1<<card.id)){
+        item.append(button('읽기',()=>{windCard={id:card.id};open('windCard');}));
+      }
+      row.append(item);
+    }
+    return row;
   }
   function render(){
     if(view==='garage'){
@@ -186,7 +224,39 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
       const best=bestSplits(account);
       const race=section('해안 레이스',text(account.race_best?'개인 최고 '+raceTime(account.race_best):'아직 완주 기록이 없어요.'));
       if(best.length) race.append(text('체크포인트 통과 '+best.map(raceTime).join(' · ')));
-      content.replaceChildren(section('도전과제 '+unlocked+' / '+goals.length,list),section('솔라 만 여행',visited,landmarks),race);
+      content.replaceChildren(button('바람 우체국 · 엽서 '+windCount(account.postcards)+'/24',()=>open('wind')),button('새 도전 보상',()=>open('windBadges')),section('도전과제 '+unlocked+' / '+goals.length,list),section('솔라 만 여행',visited,landmarks),race);
+    }else if(view==='wind'){
+      el('extras-title').textContent='솔라 만 바람 우체국';
+      const rows=[text('엽서 '+windCount(account.postcards)+'/24 · 소인함에서 E를 누르세요. 코스 엽서를 모두 모으면 60코인을 받아요.'),
+        text('출발 소인함에서 타임어택을 시작한 뒤 순서대로 E를 누르세요. 메달마다 한 번씩 코인을 받아요.'),
+        button('도전 보상',()=>open('windBadges'))];
+      if(player?.windRun) rows.push(button('진행 중인 타임어택 취소',()=>{send('wind-cancel');dialog.close();}));
+      content.replaceChildren(...rows,...windRoutes.map(windRouteRow));
+    }else if(view==='windCard'){
+      const card=windCards[windCard.id];
+      el('extras-title').textContent=card.title;
+      const rows=[text(windRoutes[card.course].name+' · '+(card.stop+1)+'/4'),text(card.line)];
+      if(windCard.fresh&&windCard.complete) rows.push(text('코스 엽서 완성 · 60코인 획득'));
+      if(card.stop===0&&!player?.windRun&&player&&nearWindCard(player,card)){
+        rows.push(button('타임어택 시작',()=>startWind(card)));
+      }
+      content.replaceChildren(...rows,button('엽서첩',()=>open('wind')));
+    }else if(view==='windResult'){
+      el('extras-title').textContent=windRoutes[windResult.course].name+' 완주';
+      const medal=windMedalTier(windResult.course,windResult.elapsed);
+      content.replaceChildren(text(timeText(windResult.elapsed)+(medal?' · '+windMedals[medal]+'메달':'')),
+        text('개인 최고 '+timeText(windResult.best)),text(windResult.reward?windResult.reward+'코인 획득':'다시 달려 개인 기록을 줄여 보세요.'),
+        button('엽서첩',()=>open('wind')));
+    }else if(view==='windBadges'){
+      el('extras-title').textContent='솔라 만과 아케이드 도전';
+      const rows=windBadges.map(([name,goal,reward,eligible],index)=>{
+        const claimed=!!(account.wind_badges&(1<<index));
+        const available=eligible(account);
+        const claim=button(claimed?'수령 완료':available?'받기':'진행 중',()=>send('wind-badge',index));
+        claim.disabled=claimed||!available;
+        return section(name,text(goal+' · '+reward+'코인'),claim);
+      });
+      content.replaceChildren(text('보상 수령 '+windCount(account.wind_badges)+'/24'),...rows);
     }else if(view==='fishing'){
       el('extras-title').textContent='마리나 낚시 도감';
       content.replaceChildren(text('솔라 피어 끝에서 F를 눌러 찌를 던지고, 3초 뒤 F를 다시 눌러 감으세요.'),
@@ -213,13 +283,16 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     render();
     if(!dialog.open) dialog.showModal();
   }
-  dialog.addEventListener('close',()=>{view='';});
+  dialog.addEventListener('close',()=>{if(!dialog.open) view='';});
   el('extras-close').onclick=()=>dialog.close();
   for(const partyButton of partyButtons) partyButton.onclick=()=>open('party');
   el('garage-open').onclick=()=>open('garage');
   el('game-garage').onclick=()=>open('garage');
   el('fish-book').onclick=()=>open('fishing');
   for(const id of ['journal-open','game-journal']) el(id).onclick=()=>open('journal');
+  el('game-wind').onclick=()=>open('wind');
+  socket.on('wind-card',data=>{windCard=data;open('windCard');});
+  socket.on('wind-finish',data=>{windResult=data;open('windResult');});
   el('house-options').onclick=()=>open('house');
   el('photo-open').onclick=()=>photoMode(true);
   el('experience-interact').onclick=()=>interact();
@@ -290,6 +363,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
     const vehicleChanged=p.ride!==player?.ride||p.passenger!==player?.passenger;
     const houseChanged=p.decor!==player?.decor;
     player=p;
+    el('game-wind').hidden=p.mode!=='coast';
     players=list;
     const coast=p.mode==='coast',metro=p.mode==='metro',house=p.mode==='house',race=p.mode==='race';
     el('game-garage').hidden=!coast;
@@ -349,7 +423,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode})
   }
   return {
     open,
-    profile(value){account=value;if(dialog.open&&(view==='garage'||view==='fishing'||shopView()||view==='journal')) render();},
+    profile(value){account=value;if(dialog.open&&(view==='garage'||view==='fishing'||shopView()||['journal','windBadges'].includes(view))) render();},
     notice(value){if(dialog.open) status.textContent=value;el('experience-notice').textContent=value;},
     update,key,
     objective(p){

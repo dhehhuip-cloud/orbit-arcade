@@ -21,6 +21,7 @@ const files={
   '/coast-audio.js':['public/coast-audio.js','text/javascript'],
   '/release-notes.js':['public/release-notes.js','text/javascript'],
   '/adventures-view.js':['public/adventures-view.js','text/javascript'],
+  '/wind-post-view.js':['public/wind-post-view.js','text/javascript'],
   '/expansion.js':['public/expansion.js','text/javascript'],
   '/manifest.webmanifest':['public/manifest.webmanifest','application/manifest+json'],
   '/orbit-icon.svg':['public/orbit-icon.svg','image/svg+xml'],

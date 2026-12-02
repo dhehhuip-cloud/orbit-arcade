@@ -2,8 +2,10 @@ import * as T from './three.js';
 import {coastShops,coastTownPeople} from './coast-buildings.js';
 import {townNPCs,canTalkTo,lighthouseAction,atLighthouseDeck,coastHouseDoor,mineDoor,houseExit,mineExit,mineOres,eggSites,eggNest,eggHatchlings,
   arenaWalls,arenaBots,arenaSize,coastStops,coastHeight,near,onCoastFoot,cafe,teleportCost,petCost,coastCrab,
-  oreTiers,pickaxes,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe} from './world.js';
+  oreTiers,pickaxes,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe,windCards,nearWindCard,windRoutes} from './world.js';
 import {coastSights,mineScene,eggScene,bindNpcVoice} from './adventures-view.js';
+
+import {windPostScene} from './wind-post-view.js';
 
 const el=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -97,10 +99,12 @@ export function buildExpansion(stage,mode,box,sign){
     if(mode==='race') return animateShops;
     const animatePeople=coastTownPeople(stage,sign);
     const animateSights=coastSights(stage,box,sign);
+    const animateWind=windPostScene(stage);
     return (time,player,talking)=>{
       animateShops(time,player);
       animatePeople(time,player,talking);
       animateSights(time,player,talking);
+      animateWind(time,player);
     };
   }
   if(mode==='house') sign(stage,'솔라 만으로',0,2.48,8.7,'#fbe8c8',.68);
@@ -409,6 +413,10 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
   addEventListener('keydown',unlockMusic);
   function findAction(p){
     if(onCoastFoot(p)&&!p.sitting){
+      const checkpoint=windCards[p.windRun?.next];
+      if(nearWindCard(p,checkpoint)) return ['wind-check',checkpoint.id,'체크포인트 '+(checkpoint.stop+1)+'/4'];
+      const mailbox=windCards.find(card=>nearWindCard(p,card));
+      if(mailbox) return ['wind-stamp',mailbox.id,(account.postcards&(1<<mailbox.id))?'엽서 읽기':'엽서 소인 찍기'];
       if(lighthouseAction(p)) return ['lighthouse',null,atLighthouseDeck(p)?'등대 아래로 내려가기':'등대 전망대에 오르기'];
       if(near(p,...coastHouseDoor,3)) return ['town-door',null,'집으로 들어가기'];
       if(near(p,...mineDoor,3)) return ['town-door',null,'광산으로 들어가기'];
@@ -502,6 +510,11 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
         return '구조 '+countHatches(p.mask)+'/'+eggKinds.length+' · '+status;
       }
       if(p.mode==='mine') return (pickaxes[(p.pickaxe??1)-1]?.name??pickaxes[0].name)+' · 코인석을 캐고 작업대에서 강화하세요.';
+      if(p.mode==='coast'&&p.windRun){
+        const next=windCards[p.windRun.next];
+        const elapsed=Math.max(0,Math.floor(((p.serverTime??Date.now())-p.windRun.started)/1000));
+        return windRoutes[next.course].name+' · '+(next.stop+1)+'/4 '+next.title+' · '+elapsed+'초';
+      }
       if(p.mode==='coast'&&account.story===1) return '등댓불 소식 · 등대지기 미라를 만나세요.';
       if(p.mode==='coast'&&account.story===2) return '등댓불 소식 · 해변 꽃게 모래에게 돌아가세요.';
       if(p.mode==='arena'&&p.arena){

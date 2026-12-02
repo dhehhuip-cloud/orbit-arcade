@@ -57,6 +57,7 @@ export function bindReleaseNotes(releasePointer){
   find('updates-open').onclick=()=>{
     releasePointer();
     if(!list.childElementCount){
+      add(currentDate,null,'솔라 만 바람 우체국','여섯 코스를 걸으며 엽서 24장을 모으세요. 타임어택 메달 18개와 도전과제 24개에 도전하고, 의상실에서 해안 의상 24종을 만나 보세요.');
       add(currentDate,null,'새 등대 전망대와 빠른 나가기','Esc 또는 오른쪽 위 ×로 허브로 돌아갈 수 있어요. 등대를 넓히고 전망대 동선을 다시 만들었어요. 도로를 가로막던 시설을 걷어 내고 벤치 위치를 조정했어요.');
       add(currentDate,null,'도심 상가와 부두 연결','제과점과 꽃집이 기존 도심 건물의 1층에 입점했어요. 부두에서 산책로로 이어지는 길을 열고 저녁부터 가로등이 바닥을 비춰요.');
       add(currentDate,null,'등대까지 이어지는 해안길','카페와 낚시용품점을 해안 산책로 옆으로 옮겼어요. 제과점과 꽃집은 산책로의 도시 쪽에 지은 2층 상가의 1층으로 들어갔고, 밤에는 가로등이 길을 비춰요.');

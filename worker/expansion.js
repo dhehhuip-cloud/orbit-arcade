@@ -307,3 +307,62 @@ async function pulseAction(event,value,ctx){
     if(tagged.meta.changes) a.hitAt=now;
   }
 }
+
+async function windAction(event,value,{p,account,query,now,refresh,events,notice}){
+  if(p.windRun&&(['teleport','vehicle','passenger','discover'].includes(event)||p.ride||p.passenger)){
+    p.windRun=null;
+    notice('타임어택이 종료됐어요. 출발 지점에서 다시 시작할 수 있어요.');
+  }
+  if(event==='wind-cancel'){
+    p.windRun=null;
+    return;
+  }
+  if(event==='wind-badge'){
+    const badge=Number.isInteger(value)?windBadges[value]:null;
+    if(!badge) return;
+    const current=await refresh();
+    if(!badge[3](p)) return notice('아직 도전과제 조건을 달성하지 않았어요.');
+    if(current.wind_badges&(1<<value)) return notice('이미 받은 보상이에요.');
+    const bit=1<<value;
+    const award=await query('UPDATE profiles SET wind_badges=wind_badges|?,coins=coins+? WHERE id=? AND (wind_badges & ?)=0',
+      bit,badge[2],account,bit).run();
+    await refresh();
+    if(award.meta.changes) notice(badge[0]+' 달성 · '+badge[2]+'코인');
+    return;
+  }
+  if(!['wind-stamp','wind-start','wind-check'].includes(event)||!Number.isInteger(value)) return;
+  const card=windCards[value];
+  if(!onCoastFoot(p)||p.sitting||!nearWindCard(p,card)) return notice('엽서 소인함 가까이에서 이용해 주세요.');
+  if(event==='wind-start'){
+    if(card.stop!==0||p.windRun) return;
+    p.windRun={course:card.course,next:card.id+1,started:now};
+    notice(windRoutes[card.course].name+' 타임어택 시작!');
+    return;
+  }
+  if(event==='wind-check'){
+    const run=p.windRun;
+    if(!run||run.next!==card.id) return;
+    if(card.stop<3){run.next++;return;}
+    p.windRun=null;
+    const elapsed=Math.max(1,now-run.started);
+    const path='$['+run.course+']';
+    const current=await refresh();
+    const old=JSON.parse(current.wind_bests)[run.course];
+    if(old&&old<=elapsed) return events.push(['wind-finish',{course:run.course,elapsed,best:old,reward:0}]);
+    const before=windMedalTier(run.course,old);
+    const after=windMedalTier(run.course,elapsed);
+    const reward=windTrialReward.slice(before,after).reduce((sum,value)=>sum+value,0);
+    const changed=await query(`UPDATE profiles SET wind_bests=json_set(wind_bests,?,?), coins=coins+?
+      WHERE id=? AND json_extract(wind_bests,?)=?`,path,elapsed,reward,account,path,old).run();
+    const next=await refresh();
+    events.push(['wind-finish',{course:run.course,elapsed,best:JSON.parse(next.wind_bests)[run.course],reward:changed.meta.changes?reward:0}]);
+    return;
+  }
+  const bit=1<<card.id,mask=windMask(card.course);
+  const claimed=await query(`UPDATE profiles SET
+    coins=coins+CASE WHEN (postcards & ?)=? THEN 60 ELSE 0 END,
+    postcards=postcards | ?
+    WHERE id=? AND (postcards & ?)=0`,mask,mask^bit,bit,account,bit).run();
+  const next=await refresh();
+  events.push(['wind-card',{id:card.id,fresh:!!claimed.meta.changes,complete:(next.postcards&mask)===mask}]);
+}

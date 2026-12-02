@@ -140,7 +140,7 @@ const onPlatform = (p,[x,,z,w,d]) => Math.abs(p.x-x)<=w/2+.16 && Math.abs(p.z-z)
 
 export function spawn(p, mode=p.mode) {
   const [x,y,z]=games[mode].spawn;
-  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null,heldItem:null,itemUse:null});
+  Object.assign(p,{mode,x,y,z,vy:0,ground:true,mask:0,won:false,ride:0,passenger:null,heading:Math.PI,secretArea:0,windRun:null,clues:0,raceIndex:0,finishMs:0,raceSplits:[],newRaceBest:false,castAt:0,sitting:false,seat:null,seatAt:0,firework:0,landedAt:0,reelAt:0,gesture:null,highFiveWant:null,signal:0,driveSpeed:0,brakeAt:0,eggCarry:-1,eggHatch:null,arena:null,heldItem:null,itemUse:null});
 }
 
 function stepOnGround(p,dt,floor,canJump=true){
@@ -279,7 +279,15 @@ export const wardrobe=[
   {name:'선셋 재킷',cost:90,color:0xffbd70},
   {name:'네온 핑크',cost:135,color:0xff8dae},
   {name:'우주 헬멧',cost:185,color:0x69baff},
-  {name:'골드 크라운',cost:280,color:0xffd057}
+  {name:'골드 크라운',cost:280,color:0xffd057},
+  ...[
+    ['마리나 네이비',0x38658c],['해변 세이지',0x75a48e],['코랄 워크 재킷',0xdb816e,'zip'],['등대 아이보리',0xe1d8c0],
+    ['부두의 먹빛',0x53616e],['씨글라스 그린',0x53bbc4],['꽃집 라일락',0xb79dc2],['앰버 레인코트',0xe4a95a,'coat'],
+    ['잉크 블루',0x4a5b9d],['바다 소금',0xd2d8e2],['노을 펄',0xca877e],['모래빛 카디건',0xc7b092,'zip'],
+    ['올리브 오버셔츠',0x8d9970],['포말 블루',0x82b8d2],['바위 회색',0x777b85],['새벽 자색',0x745c9f],
+    ['솔라 스트라이프',0xffae53],['야시장 버건디',0x9b455c],['항해사 블랙',0x44535d],['분필 라벤더',0xc5addf],
+    ['스톰 그레이',0x486875],['마리나 골드',0xb5a05f],['별무리 인디고',0x4a5493],['달빛 흰코트',0xe0e7eb,'coat']
+  ].map(([name,color,fit],i)=>({name,color,cost:40+i*8,fit:fit??['crew','zip','coat','vest'][i%4]}))
 ];
 
 export const vehicles=[
@@ -487,3 +495,76 @@ export const pulseTools=[
   {name:'보호막',damage:0,ammo:0,cooldown:850,range:0,color:0x71b8ff}
 ];
 export const pulseRoundTime=47000;
+
+// Each four-stamp route keeps a permanent album and a separate replayable walking record.
+export const windRoutes=[
+  {name:'부두의 하루',color:0x377c9a,limits:[14,22,35],cards:[
+    [123,112,'첫 배의 인사','닻을 올리는 소리에 맞춰, 아직 졸린 선착장이 하나둘 깨어난다.'],
+    [152,112,'물 묻은 밧줄','매듭 사이에 남은 소금이 햇빛에 반짝인다. 배는 자리를 비워도 바다 냄새는 그대로다.'],
+    [182,111,'마지막 판자','발걸음 뒤로 나뭇결이 길게 이어진다. 오늘의 바다는 부두 밑에서 조용히 호흡한다.'],
+    [218,112,'수평선의 눈금','낚싯줄이 바람에 기울 때마다, 수평선도 조금씩 가까워지는 듯하다.']
+  ]},
+  {name:'노을 한 잔',color:0xb77b4f,limits:[23,36,60],cards:[
+    [harborWalkX(99)-1.9,99,'바람의 첫 모퉁이','부두의 나무 냄새가 돌바닥의 서늘한 냄새로 바뀌는 곳. 여기서부터 천천히 걷는다.'],
+    [154,76,'낚시 가게의 유리 찌','찌 안쪽의 공기 방울이 저녁 빛을 잡아 둔다. 찌 하나에 작은 바다가 들었다.'],
+    [cafe.x,cafe.z+7,'카페의 빈 잔','아직 따뜻한 잔은 창턱에 놓여 있다. 오늘 마지막으로 나간 손님은 달을 보고 갔다.'],
+    [harborWalkX(5)-1.9,5,'돌길에 남은 햇살','지붕 아래는 벌써 어두워도, 돌길은 낮의 온기를 조금 더 오래 간직한다.']
+  ]},
+  {name:'골목에서 만난 도시',color:0x7f6ab1,limits:[31,48,75],cards:[
+    [91,84,'첫 번째 횡단보도','흰 선을 건너면 바다 냄새와 빵 냄새가 번갈아 인사한다.'],
+    [townShops[0].x,townShops[0].z+5.8,'제과점의 새벽','오래된 상가 지붕 위로 구운 버터 냄새가 오른다. 도시의 아침은 여기서 먼저 시작된다.'],
+    [22,-25,'갈라지는 골목','같은 바다를 향하는 길인데도, 모퉁이마다 서로 다른 색의 하늘이 걸려 있다.'],
+    [townShops[1].x,townShops[1].z+5.8,'꽃집의 초록 리본','꽃집 주인은 오후의 바람을 리본 길이로 잰다. 오늘은 하필 조금 긴 날이다.']
+  ]},
+  {name:'등댓불을 따라',color:0xc39a46,limits:[32,47,75],cards:[
+    [harborWalkX(-56)-1.8,-56,'첫 번째 등화','가로등의 따뜻한 원을 건너면 달이 조금 더 밝아진 것 같다.'],
+    [harborWalkX(-135)-1.8,-135,'곶으로 가는 길','한쪽에서는 파도가, 다른 쪽에서는 나뭇잎이 같은 박자로 흔들린다.'],
+    [harborWalkX(-219)-1.8,-219,'바람의 예고','돌길이 서서히 굽는다. 빛은 아직 안 보여도, 바람은 이미 등대 쪽에서 불어온다.'],
+    [lighthouse.x+.8,lighthouse.z+4.8,'등대의 답장','오래 기다린 편지처럼, 등댓불은 같은 자리를 한 바퀴 돌아 다시 너에게 닿는다.',lighthouse.deckY]
+  ]},
+  {name:'모래와 조개의 노래',color:0x439879,limits:[24,36,58],cards:[
+    [coastShore(151)-16,151,'밀물 뒤의 그림','파도가 오늘의 마지막 선을 긋고 물러났다. 모래 위에 남은 그림은 내일 다시 바뀐다.'],
+    [coastShore(190)-15,190,'작은 소라의 방','귓가에 대면 바다가 울린다. 사실 바다는 멀리 갈 필요가 없었는지도 모른다.'],
+    [coastShore(244)-16,244,'서프 비치의 노을','아무도 모르는 낮은 파도 하나가 발목에 닿고 사라졌다. 그걸로 충분한 저녁이다.'],
+    [coastShore(304)-17,304,'모래 위의 별','바닷물이 마른 곳에서 별처럼 작은 조각들이 반짝인다. 별이 이렇게 낮게 내려오는 건 처음이다.']
+  ]},
+  {name:'숲이 건넨 편지',color:0x647e50,limits:[41,56,83],cards:[
+    [-112,46,'팜 애비뉴의 그늘','길 위로 뻗은 초록 그림자가 잠깐 쉬었다 가라고 손짓한다.'],
+    [-165,-113,'도시 너머의 숲','먼 건물들은 여기서 보면 나뭇잎 사이의 빛 조각이 된다.'],
+    [-226,-169,'낮은 능선','언덕을 오를수록 사람들의 목소리가 작아지고 바람의 목소리가 커진다.'],
+    [-286,-237,'노을 공원의 마지막 편지','모든 엽서의 끝에는 같은 말이 있었다. 다음에 또 보자, 솔라 만에서.']
+  ]}
+];
+export const windCards=windRoutes.flatMap((route,course)=>route.cards.map(([x,z,title,line,y],stop)=>
+  ({x,z,y:y??coastHeight(x,z),title,line,course,stop,id:course*4+stop,color:route.color})));
+export const windMask=(course)=>15<<(course*4);
+export const windCount=value=>(value??0).toString(2).replaceAll('0','').length;
+export const nearWindCard=(p,card)=>!!card&&Math.abs(p.y-card.y)<1.6&&near(p,card.x,card.z,3.4);
+export const windTrialReward=[25,20,15];
+export const windMedalTier=(course,ms)=>!ms?0:windRoutes[course].limits.filter(seconds=>ms<=seconds*1000).length;
+export const windBadges=[
+  ['첫 소인','엽서 1장 완성',15,p=>windCount(p.postcards)>=1],
+  ['길 위의 우체부','엽서 4장 완성',20,p=>windCount(p.postcards)>=4],
+  ['해안에 남긴 흔적','엽서 8장 완성',25,p=>windCount(p.postcards)>=8],
+  ['손때 묻은 엽서첩','엽서 12장 완성',35,p=>windCount(p.postcards)>=12],
+  ['우체국의 단골','엽서 18장 완성',50,p=>windCount(p.postcards)>=18],
+  ['솔라 만의 기록자','엽서 24장 완성',90,p=>windCount(p.postcards)>=24],
+  ['첫 도장 여행','관광 명소 3곳 방문',15,p=>windCount(p.tour)>=3],
+  ['해안 지도 제작자','관광 명소 8곳 방문',30,p=>windCount(p.tour)>=8],
+  ['등대 방문객','등대 전망대 발견',20,p=>!!(p.discoveries&1)],
+  ['은밀한 해안','비밀 장소 3곳 발견',45,p=>windCount(p.discoveries)>=3],
+  ['손맛을 배운 날','어종 2개 발견',20,p=>windCount(p.fish)>=2],
+  ['바다 도감 수집가','어종 5개 발견',40,p=>windCount(p.fish)>=5],
+  ['한 잔의 여유','카페 음료 1종 주문',15,p=>windCount(p.drinks&7)>=1],
+  ['카페의 세 가지 맛','카페 음료 3종 주문',30,p=>(p.drinks&7)===7],
+  ['마리나 라이더','탈것 2종 보유',25,p=>windCount(p.vehicles)>=2],
+  ['솔라 만의 차고','탈것 4종 보유',55,p=>windCount(p.vehicles)>=4],
+  ['항구의 멋쟁이','의상 6종 보유',30,p=>windCount(p.owned)>=6],
+  ['옥상 패션쇼','의상 12종 보유',60,p=>windCount(p.owned)>=12],
+  ['결승점의 기억','해안 레이스 완주',25,p=>p.race_best>0],
+  ['세 게임의 승자','서로 다른 게임 3종 클리어',35,p=>windCount(p.clears)>=3],
+  ['아케이드 마스터','서로 다른 게임 6종 클리어',65,p=>windCount(p.clears)>=6],
+  ['깊은 곳의 곡괭이','곡괭이 3단계',40,p=>p.pickaxe>=3],
+  ['보육소 친구','알 4종 수집',45,p=>windCount(p.egg_collection)>=4],
+  ['달빛 수집가','알 8종 수집',80,p=>windCount(p.egg_collection)>=8]
+];

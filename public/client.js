@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls} from './world.js';
+import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls,windCards,windRoutes,nearWindCard} from './world.js';
 import {buildCoast} from './coast.js';
 import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from './experiences.js';
 import {createMotionClock,createRemoteMotion,positionPassenger} from './motion.js';
@@ -47,6 +47,12 @@ const bubbles=new Map();
 const visited=new Set();
 const route=el('coast-destination');
 coastStops.forEach(([, ,name],i)=>route.add(new Option(name,String(i))));
+windRoutes.forEach((course,index)=>{
+  const group=document.createElement('optgroup');
+  group.label=course.name;
+  for(const card of windCards.slice(index*4,index*4+4)) group.append(new Option(card.title,'wind-'+card.id));
+  route.append(group);
+});
 route.value='1';
 const trail=el('coast-trail');
 trail.onclick=()=>{
@@ -54,7 +60,14 @@ trail.onclick=()=>{
   trail.setAttribute('aria-pressed',String(showing));
   if(showing) route.value=String(scenicRoute.find(i=>!visited.has(i))??scenicRoute[0]);
 };
-route.addEventListener('change',()=>viewport.focus({preventScroll:true}));
+function guideWind(id){
+  trail.setAttribute('aria-pressed','false');
+  route.value='wind-'+id;
+}
+route.addEventListener('change',()=>{
+  trail.setAttribute('aria-pressed','false');
+  viewport.focus({preventScroll:true});
+});
 route.addEventListener('keydown',event=>{
   if(event.key==='Escape'){event.preventDefault();viewport.focus({preventScroll:true});}
 });
@@ -471,7 +484,11 @@ function makeAvatar(p,stage=scene,showName=true) {
   };
   const sphere=new T.SphereGeometry(1,18,13);
   const cut=(points)=>new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),16);
-  const body=fit(cut([[.14,.71],[.212,.755],[.204,.88],[.225,1.14],[.268,1.25],[.242,1.31],[.107,1.35]]),cloth,0,0,0,1,1,.72);
+  const garment=wardrobe[p.color]?.fit;
+  const hem=garment==='coat'?.60:.71;
+  const waist=garment==='vest'?.216:garment==='coat'?.229:.204;
+  const shoulder=garment==='vest'?.237:.268;
+  const body=fit(cut([[.14,hem],[waist+.008,hem+.045],[waist,.88],[.225,1.14],[shoulder,1.25],[.242,1.31],[.107,1.35]]),cloth,0,0,0,1,1,.72);
   fit(new T.CapsuleGeometry(.094,.098,5,10),skin,0,1.345,.012,.91,1,.92);
   fit(sphere,skin,0,1.557,.013,.179,.208,.165);
   fit(sphere,skin,0,1.448,.038,.133,.092,.123);
@@ -479,7 +496,7 @@ function makeAvatar(p,stage=scene,showName=true) {
   const cap=new T.SphereGeometry(1,20,11,0,Math.PI*2,0,1.66);
   fit(cap,hair,-.007,1.601,-.019,.184,.187,.174).rotation.z=-.16;
   fit(sphere,hair,-.091,1.664,.091,.108,.068,.077).rotation.z=.32;
-  const limbs=addAvatarLimbs(shell,box,cloth,skin);
+  const limbs=addAvatarLimbs(shell,box,garment==='vest'?0x475363:cloth,skin);
   for(const side of [-1,1]){
     fit(sphere,skin,side*.169,1.551,-.001,.03,.051,.036);
     fit(sphere,0x453733,side*.066,1.611,.162,.035,.009,.018).rotation.z=side*.12;
@@ -490,8 +507,22 @@ function makeAvatar(p,stage=scene,showName=true) {
   const trim=new T.Color(cloth).multiplyScalar(.62).getHex();
   const piping=fit(new T.TorusGeometry(.094,.014,6,22),trim,0,1.318,.017,1,.83,1);
   piping.rotateX(Math.PI/2);
-  box(shell,0,1.006,.167,.013,.544,.013,trim);
-  box(shell,.099,1.12,.171,.105,.076,.012,trim);
+  if(garment==='crew'){
+    box(shell,0,1.055,.165,.32,.028,.017,trim);
+    box(shell,0,1.004,.163,.32,.016,.017,trim);
+  }else if(garment==='coat'){
+    for(const side of [-1,1]){
+      fit(new T.BoxGeometry(.067,.125,.024),trim,side*.061,1.238,.162).rotation.z=side*.36;
+      const clasp=new T.SphereGeometry(.016,8,6);
+      for(let i=0;i<3;i++) fit(clasp,0xcfaa74,side*.057,1.11-i*.118,.17,1,1,.5);
+    }
+  }else{
+    box(shell,0,1.006,.167,.013,.544,.013,trim);
+    box(shell,.099,1.12,.171,.105,.076,.012,trim);
+    if(garment==='vest'){
+      for(const side of [-1,1]) box(shell,side*.105,.986,.173,.138,.021,.013,0xe0cc8f);
+    }
+  }
   if(p.color===4){
     const capMesh=fit(new T.SphereGeometry(.191,18,9,0,Math.PI*2,0,1.35),0x405f76,0,1.643,-.008,1,.87,.98);
     capMesh.rotation.z=.055;
@@ -566,6 +597,7 @@ socket.on('state',list=>{
     yaw=-Math.PI/2;
     pitch=-.12;
   }
+  if(mine.windRun&&mine.windRun.next!==predicted?.windRun?.next) guideWind(mine.windRun.next);
   if(heldItem!==mine.heldItem){heldItem=mine.heldItem;drawBag();}
   if(!predicted||predicted.started!==mine.started) {
     predicted={...mine};
@@ -1064,7 +1096,7 @@ function setPhoto(active=!photo){
 }
 const environmentAudio=bindCoastAudio(el('coast-audio'));
 bindReleaseNotes(releasePointer);
-const extra=bindExperiences(socket,{releasePointer,clearControls,photoMode:setPhoto});
+const extra=bindExperiences(socket,{releasePointer,clearControls,photoMode:setPhoto,guideWind});
 const menu=el('world-menu');
 const bagButtons=Array.from({length:10},(_,slot)=>{
   const button=document.createElement('button');
@@ -1223,6 +1255,15 @@ function updateDistrict(player){
     mapInk.arc(mapX(x),mapZ(z),i===Number(route.value)?5:3.5,0,Math.PI*2);
     mapInk.fill();
   });
+  const card=route.value.startsWith('wind-')?windCards[Number(route.value.slice(5))]:null;
+  if(card){
+    mapInk.save();
+    mapInk.translate(mapX(card.x),mapZ(card.z));
+    mapInk.rotate(Math.PI*.25);
+    mapInk.fillStyle='#e9cfff';
+    mapInk.fillRect(-3.5,-3.5,7,7);
+    mapInk.restore();
+  }
   mapInk.save();
   mapInk.translate(mapX(player.x),mapZ(player.z));
   mapInk.rotate(-yaw);
@@ -1234,12 +1275,14 @@ function updateDistrict(player){
   mapInk.lineTo(-4,5);
   mapInk.fill();
   mapInk.restore();
-  const [x,z]=coastStops[Number(route.value)];
+  const [x,z]=card?[card.x,card.z]:(coastStops[Number(route.value)]??coastStops[1]);
   const dx=x-player.x,dz=z-player.z;
   const distanceToStop=Math.round(Math.hypot(dx,dz));
   const bearings=['북','북동','동','남동','남','남서','서','북서'];
   const direction=bearings[(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
-  const directionText=distanceToStop<15?'목적지 도착':direction+' · '+distanceToStop+'m';
+  const directionText=card?
+    (nearWindCard(player,card)?'소인함 도착 · [E]':distanceToStop<16&&card.y-player.y>2?'등대 전망대로 올라가세요':direction+' · '+distanceToStop+'m'):
+    distanceToStop<15?'목적지 도착':direction+' · '+distanceToStop+'m';
   const distanceLabel=el('coast-distance');
   if(distanceLabel.textContent!==directionText) distanceLabel.textContent=directionText;
 }

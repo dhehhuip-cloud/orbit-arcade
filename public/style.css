@@ -371,3 +371,7 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
   .world .world-overlays{top:calc(var(--exit-top) + 46px);gap:4px}
   .world #hub{width:40px;height:40px}
 }
+
+#extras-content .wind-route{margin:.65rem 0;padding:.6rem .8rem;border:1px solid #54647f;border-radius:8px}
+#extras-content .wind-route summary{cursor:pointer;color:#ffe4af;padding:.3rem 0}
+#extras-content .wind-route p{margin:.45rem 0}

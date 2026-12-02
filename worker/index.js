@@ -3,7 +3,7 @@ const safe=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
 const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const secretFormat=/^[a-f0-9]{64}$/;
 const sessionFormat=/^[a-f0-9-]{36}$/;
-const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig';
+const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig,postcards,wind_badges,wind_bests';
 const profileView=p=>Object.fromEntries(playerFields.split(',').map(key=>[key,p[key]]));
 const idle={x:0,z:0,jump:false};
 const peerGrace=10000;
@@ -184,7 +184,7 @@ async function sync(data,db,request,remote) {
         }
       }
     }
-    if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)) await refresh();
+    if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)||!Number.isInteger(p.postcards)) await refresh();
     if(Number.isSafeInteger(data.cursor)) p.cursor=Math.max(p.cursor,data.cursor);
     if(p.mode==='house'){
       if(p.instance==='home-'+account) houseOwner=account;
@@ -262,6 +262,10 @@ async function sync(data,db,request,remote) {
     markTour();
     const repeat=!!actionBatch&&actionBatch<=(p.actionAck??0);
     const actions=!repeat&&Array.isArray(data.events)?data.events.filter(Array.isArray).slice(0,8):[];
+    if(p.windRun&&now-p.windRun.started>180000){
+      p.windRun=null;
+      notice('타임어택 시간이 끝났어요. 출발 지점에서 다시 시작할 수 있어요.');
+    }
     const replyStart=events.length;
     if(repeat&&actionBatch===p.actionAck) events.push(...(p.actionReplies??[]));
     for(const [event,value] of actions) {
@@ -304,6 +308,7 @@ async function sync(data,db,request,remote) {
       }
       const context={p,account,query,now,events,notice,refresh,win,houseOwner,room,switchWorld,writes};
       await inventoryAction(event,value,context);
+      await windAction(event,value,context);
       await townAction(event,value,context);
       await adventureAction(event,value,{...context,room});
       await handleFriends(event,value,{...context,db,signed:true,joinFriend});
@@ -391,7 +396,7 @@ async function sync(data,db,request,remote) {
     return {...publicPlayer(peer,now,other.updated),motionTrail:peer.motionTrail,
       moveVx:peer.moveVx,moveVz:peer.moveVz};
   });
-  players.unshift({...publicPlayer(p,now),serverTime:Date.now(),ownHouse:p.ownHouse,raceSplits:p.raceSplits??[],newRaceBest:!!p.newRaceBest,oreNodes:p.mode==='mine'?adventure?.results:undefined,eggDrops:p.mode==='egg'?adventure?.results:undefined,eggHatch:p.eggHatch,arena:p.arena,pickaxe:p.pickaxe,pickHit:p.pickHit,lastPick:p.lastPick});
+  players.unshift({...publicPlayer(p,now),serverTime:Date.now(),windRun:p.windRun??null,ownHouse:p.ownHouse,raceSplits:p.raceSplits??[],newRaceBest:!!p.newRaceBest,oreNodes:p.mode==='mine'?adventure?.results:undefined,eggDrops:p.mode==='egg'?adventure?.results:undefined,eggHatch:p.eggHatch,arena:p.arena,pickaxe:p.pickaxe,pickHit:p.pickHit,lastPick:p.lastPick});
   if(pairs?.results.length){
     const roster=new Map(players.filter(player=>player.mode===p.mode).map(player=>[player.id,player]));
     for(const pair of pairs.results){

@@ -1,4 +1,4 @@
-import {clearModes,coastStops,fishSpecies,secrets,cafeMenu,vehicles,wardrobe} from './world.js';
+import {clearModes,coastStops,fishSpecies,secrets,cafeMenu,vehicles} from './world.js';
 
 export const countBits=value=>(value??0).toString(2).replaceAll('0','').length;
 export const raceTime=ms=>Number.isFinite(ms)&&ms>0?(ms/1000).toFixed(2)+'초':'—';
@@ -28,6 +28,6 @@ export function achievements(profile){
     {title:'아케이드 정복',description:'보상이 있는 게임 전 종류 클리어',value:countBits(profile.clears),goal:clearModes.length},
     {title:'열 번째 승리',description:'게임 10회 클리어',value:wins,goal:10},
     {title:'나만의 차고',description:'탈것 전 종류 모으기',value:countBits(profile.vehicles),goal:vehicles.length},
-    {title:'옷장 수집가',description:'의상 전 종류 모으기',value:countBits(profile.owned??1),goal:wardrobe.length}
+    {title:'옷장 수집가',description:'기본 의상 6종 모으기',value:countBits((profile.owned??1)&63),goal:6}
   ];
 }
