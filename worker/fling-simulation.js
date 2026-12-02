@@ -14,7 +14,8 @@ const bounded=(v,max)=>{
 const aimDirection=([yaw,pitch])=>new Vec3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
 const staticBodies=flingStatic.map(([x,y,z,w,h,d])=>({position:[x,y,z],extents:[w/2,h/2,d/2]}));
 export const validFlingAim=value=>Array.isArray(value)&&value.length===2&&value.every(Number.isFinite)&&Math.abs(value[0])<=Math.PI+.001&&Math.abs(value[1])<=1.48;
-export const newFlingState=()=>({objects:flingPlacements.map(({type,x,z})=>[x,type.size[1]/2+.04,z,0,0,0,1,0,0,0,0,0,0,0,0]),holds:{},dolls:{},guards:{},joints:[],hits:0,pulse:0,clock:0});
+const initialProp=({type,x,z})=>[x,type.size[1]/2+.04,z,0,0,0,1,0,0,0,0,0,0,0,0];
+export const newFlingState=()=>({objects:flingPlacements.map(initialProp),holds:{},dolls:{},guards:{},joints:[],hits:0,pulse:0,clock:0});
 const baseMaterial=new Material({friction:.77,restitution:.99});
 const materials=new Map();
 const shapes=new Map();
@@ -23,7 +24,7 @@ function shapeFor(type){
   const [w,h,d]=type.size;
   let shape;
   if(['ball','balloon'].includes(type.model)) shape=new Sphere(w/2);
-  else if(['drum','tire','cone','coil','plant'].includes(type.model)){
+  else if(['drum','tire','cone','coil','plant','bucket','bin','buoy','canister','bobbin'].includes(type.model)){
     const top=type.model==='cone'?.04:w*.5;
     shape=new Cylinder(top,w*.5,h,12);
   }else shape=new Box(new Vec3(w/2,h/2,d/2));
@@ -74,8 +75,9 @@ export function runFling(state,elapsed,now,commands,player,peers=[]){
     world.addBody(new Body({mass:0,material:baseMaterial,position:vector(bounds.position),
       shape:new Box(vector(bounds.extents)),collisionFilterGroup:1}));
   }
-  const bodies=state.objects.map((data,id)=>{
-    const {type}=flingPlacements[id];
+  const bodies=flingPlacements.map((placement,id)=>{
+    const {type}=placement;
+    const data=state.objects[id]??initialProp(placement);
     if(!materials.has(type.id)) materials.set(type.id,new Material({friction:type.friction,restitution:type.bounce}));
     const body=new Body({mass:type.mass,material:materials.get(type.id),shape:shapeFor(type),
       position:vector(data.slice(0,3)),quaternion:new Quaternion(...data.slice(3,7)).normalize(),
@@ -239,14 +241,28 @@ export function runFling(state,elapsed,now,commands,player,peers=[]){
       body.applyForce(bounded(force,230+body.mass*38),r);
     }
     for(const body of bodies){
-      const type=flingPlacements[body.flingID].type.id;
+      const type=flingPlacements[body.flingID].type;
       const {x,y,z}=body.position;
-      if(type==='balloon'&&y<9) body.applyForce(up.scale(9.3));
+      if(type.id==='balloon'&&y<9) body.applyForce(up.scale(9.3));
       for(const {key,x:dx,z:dz,r} of flingDevices){
         if(y>10||Math.hypot(x-dx,z-dz)>r) continue;
         if(key==='spring'&&body.velocity.y<1&&y<1.55){body.velocity.y=10+5/body.mass;body.wakeUp();}
         if(key==='fan') body.applyForce(new Vec3(body.mass*18,body.mass*13,0));
         if(key==='low') body.applyForce(up.scale(body.mass*15.6));
+        if(key==='magnet'&&type.surface==='metal'&&y<3.5){
+          if(Math.hypot(x-dx,z-dz)>.25) body.wakeUp();
+          const force=new Vec3(dx-x,0,dz-z).scale(body.mass*5);
+          body.applyForce(bounded(force,body.mass*15));
+        }
+        if(key==='airbrake'&&y<4){
+          body.applyForce(bounded(body.velocity.scale(-2.8*body.mass),body.mass*26));
+          body.applyTorque(bounded(body.angularVelocity.scale(-1.3*body.mass),body.mass*15));
+        }
+        if(key==='vortex'&&y<6){
+          body.wakeUp();
+          const radius=new Vec3(x-dx,0,z-dz);
+          body.applyForce(bounded(new Vec3(-radius.z-radius.x*.35,7,radius.x-radius.z*.35).scale(body.mass*2),body.mass*18));
+        }
         if(key==='belt'&&y<2.8) body.applyForce(new Vec3(body.mass*4,0,body.mass*8.2));
         if(key==='float'&&y<2.6) body.applyForce(new Vec3(-body.velocity.x*.7,body.mass*(y<.8?23:15),-body.velocity.z*.7));
       }

@@ -7,7 +7,9 @@ export const flingBuildings=[
   {x:27,z:0,w:16,d:16,h:4.7,style:'market',name:'파도 잡화점',paint:0xe1a16d,roof:0xa14748},
   {x:26,z:30,w:14,d:13,h:4.3,style:'house',name:'바람 관측소',paint:0xd9d3aa,roof:0x456e75},
   {x:-28,z:-27,w:21,d:17,h:5.8,style:'warehouse',name:'기중기 창고',paint:0x747e85,roof:0x4a4949},
-  {x:40,z:-26,w:14,d:15,h:4.7,style:'lab',name:'제로룸',paint:0x7293aa,roof:0x314674}
+  {x:40,z:-26,w:14,d:15,h:4.7,style:'lab',name:'제로룸',paint:0x7293aa,roof:0x314674},
+  {x:-50,z:-3,w:15,d:12,h:4.6,style:'market',name:'수리 자재점',paint:0xc4a778,roof:0x43574d},
+  {x:20,z:-39,w:15,d:11,h:4.5,style:'warehouse',name:'항만 계측소',paint:0x527781,roof:0x263b50}
 ];
 export const flingDevices=[
   {key:'target',name:'충격 표적',x:3,z:-34,r:3,color:0xf9b344},
@@ -15,7 +17,10 @@ export const flingDevices=[
   {key:'fan',name:'순풍 터널',x:-13,z:-26,r:4.4,color:0x73ddf7},
   {key:'low',name:'저중력 링',x:39,z:-18,r:5,color:0xb297f4},
   {key:'belt',name:'운반 벨트',x:-29,z:-14,r:4,color:0xf0a05b},
-  {key:'float',name:'부력 수로',x:-47,z:26,r:8,color:0x57b4ef}
+  {key:'float',name:'부력 수로',x:-47,z:26,r:8,color:0x57b4ef},
+  {key:'magnet',name:'자력 집결장',x:49,z:11,r:5,color:0xe67d8b},
+  {key:'airbrake',name:'감속 실험대',x:12,z:-20,r:3.8,color:0x82b79a},
+  {key:'vortex',name:'회류 구역',x:-49,z:-22,r:5.7,color:0x91a3e1}
 ];
 export const flingStatic=[
   [0,-.7,0,140,1.4,118],
@@ -68,7 +73,19 @@ export const flingTypes=[
   ['fan','휴대용 선풍기',[.76,1.31,.8],4.5,.5,.12,'fan',0x75a7af,'metal'],
   ['board','스케이트보드',[1.42,.24,.5],1.9,.15,.22,'board',0xe09a6a,'wood'],
   ['cushion','바닥 방석',[1.3,.29,1.27],1.8,.82,.07,'pillow',0x9e7998,'fabric'],
-  ['brick','점토 벽돌',[.65,.3,.4],3.1,.67,.08,'brick',0xad654e,'wood']
+  ['brick','점토 벽돌',[.65,.3,.4],3.1,.67,.08,'brick',0xad654e,'wood'],
+  ['ladder','접안 사다리',[.72,2.8,.22],6.2,.44,.12,'ladder',0xb8bdad,'metal'],
+  ['bucket','작업 양동이',[.64,.71,.64],2.8,.36,.25,'bucket',0x6f98a1,'metal'],
+  ['kettle','전기 주전자',[.62,.66,.54],2,.52,.14,'kettle',0xb6aa89,'metal'],
+  ['bin','분리수거통',[.72,1.03,.72],4.5,.42,.22,'bin',0x518477,'plastic'],
+  ['speaker','방수 스피커',[.69,.93,.56],4,.63,.16,'speaker',0x54607e,'plastic'],
+  ['console','계측 콘솔',[1.32,1.27,.72],19,.50,.10,'console',0x6a817c,'metal'],
+  ['buoy','부표',[.91,1.1,.91],2.6,.43,.35,'buoy',0xef865d,'plastic'],
+  ['anchor','소형 닻',[1.05,1.2,.31],13,.59,.07,'anchor',0x59737a,'metal'],
+  ['paddle','노',[.26,.18,2.63],1.8,.48,.17,'paddle',0xc7894d,'wood'],
+  ['canister','압축 가스통',[.55,1.46,.55],12,.44,.19,'canister',0x83968b,'metal'],
+  ['beacon','정비 신호등',[.48,1.42,.48],5.2,.51,.15,'beacon',0xdda563,'metal'],
+  ['bobbin','로프 릴',[1.12,.81,1.12],7.8,.71,.18,'bobbin',0x987554,'wood']
 ].map(([id,name,size,mass,friction,bounce,model,color,surface])=>({id,name,size,mass,friction,bounce,model,color,surface}));
 export const flingType=Object.fromEntries(flingTypes.map(type=>[type.id,type]));
 export const flingPlacements=[
@@ -79,7 +96,11 @@ export const flingPlacements=[
   ['fridge',29,27],['chair',24,31],['table',26,28],['sofa',22,27],['pillow',29,33],['plant',31,32],['cushion',26,34],
   ['cask',-32,-31],['scoot',-33,-23],['trolley',-26,-26],['bollard',-21,-15],['steel',-23,-30],
   ['balloon',40,-22],['ice',37,-26],['crates',41,-32],['beam',34,-15],
-  ['beach',-42,25],['float',-44,26],['board',-46,19],['pallet',-43,16],['cone',-40,21]
+  ['beach',-42,25],['float',-44,26],['board',-46,19],['pallet',-43,16],['cone',-40,21],
+  ['ladder',-53,-2],['bucket',-48,-3],['kettle',-48,-.8],['bin',-45,-5.6],
+  ['speaker',-53,.8],['bobbin',-49,-16],
+  ['console',17,-40],['buoy',24,-37],['anchor',23,-41],['paddle',17,-37],
+  ['canister',24,-43],['beacon',20,-31.4],['pallet',47,8],['steel',51,9],['beach',14,-16]
 ].map(([id,x,z],index)=>({id:index,type:flingType[id],x,z}));
 export function flingWall(x,y,z,r=.27){
   return flingStatic.some(([cx,cy,cz,w,h,d],i)=>i>0&&Math.abs(x-cx)<w/2+r&&Math.abs(z-cz)<d/2+r&&y<cy+h/2&&y+1.55>cy-h/2);

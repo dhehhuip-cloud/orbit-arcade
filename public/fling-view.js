@@ -117,6 +117,52 @@ function furniture(parent,type){
     }else{
       for(let i=0;i<9;i++) tube('ring',color,0,(i-4)*h*.105,0,w,w,h*.18).rotateX(Math.PI/2);
     }
+  }else if(kind==='ladder'){
+    for(const x of [-.43,.43]) b(color,x*w,0,0,w*.12,h,d,'metal');
+    for(let i=-4;i<=4;i++) b(metal,0,i*h*.099,0,w*.82,.058,d*.86,'metal');
+  }else if(['bucket','bin','bobbin','canister'].includes(kind)){
+    tube('drum',color,0,0,0,w*.84,h*.85,d*.84);
+    for(const y of [-.44,.44]) tube('drum',kind==='bobbin'?wood:ink,0,y*h,0,w,h*.10,d);
+    if(kind==='canister') b(cream,0,h*.48,0,w*.44,h*.08,d*.44,'metal');
+    if(kind==='bucket') tube('ring',metal,0,h*.18,0,w*1.09,h*1.23,d*.15);
+    if(kind==='bobbin') for(let i=-3;i<=3;i++) tube('drum',cream,0,i*h*.10,0,w*.85,h*.044,d*.85);
+    if(kind==='bin') b(cream,0,h*.13,front*.84,w*.36,h*.16,.034);
+  }else if(kind==='kettle'){
+    sphere(parent,color,0,-h*.07,0,w*.78,h*.82,d);
+    tube('cone',metal,-w*.42,h*.13,0,w*.29,h*.48,d*.39).rotation.z=.55;
+    tube('ring',ink,w*.37,h*.08,0,w*.62,h*.73,d*.24);
+    b(ink,0,h*.43,0,w*.31,.055,d*.32);
+  }else if(kind==='speaker'||kind==='console'){
+    b(color,0,0,0,w,h,d,kind==='console'?'metal':'matte');
+    b(ink,0,h*.15,front,w*.87,h*.51,.035);
+    if(kind==='speaker'){
+      for(const [y,scale] of [[.28,.43],[-.16,.60]]) {
+        tube('drum',metal,0,y*h,front,w*scale,.048,w*scale).rotateX(Math.PI/2);
+        sphere(parent,ink,0,y*h,front+.023,w*scale*.67,w*scale*.67,.045);
+      }
+    }else{
+      b(0x59bfab,0,h*.18,front+.034,w*.62,h*.33,.025,'light');
+      for(let i=-2;i<=2;i++) b(cream,i*w*.126,-h*.21,front+.021,w*.054,h*.072,.044);
+    }
+  }else if(kind==='buoy'){
+    sphere(parent,color,0,-h*.11,0,w,h*.78,d);
+    tube('drum',cream,0,-h*.11,0,w*1.015,h*.13,d*1.015);
+    tube('ring',ink,0,h*.38,0,w*.27,h*.34,d*.24);
+  }else if(kind==='anchor'){
+    b(color,0,0,0,w*.10,h*.87,d*.45,'metal');
+    tube('ring',metal,0,h*.35,0,w*.26,h*.25,d*.37);
+    for(const x of [-1,1]){
+      b(color,w*.24*x,-h*.35,0,w*.55,h*.105,d*.58,'metal').rotation.z=x*.38;
+      b(metal,w*.44*x,-h*.27,0,w*.16,h*.28,d,'metal').rotation.z=-x*.48;
+    }
+  }else if(kind==='paddle'){
+    b(wood,0,0,-d*.10,w*.22,h*.77,d*.80);
+    sphere(parent,color,0,0,d*.33,w,h,d*.35);
+  }else if(kind==='beacon'){
+    tube('drum',ink,0,-h*.43,0,w,h*.13,d);
+    b(metal,0,-h*.105,0,w*.26,h*.65,d*.26,'metal');
+    block(parent,0xffaa55,0,h*.31,0,w*.72,h*.29,d*.72,'light');
+    b(ink,0,h*.46,0,w*.78,h*.07,d*.78);
   }else if(kind==='sign'||kind==='barrier'){
     b(color,0,h*.19,0,w,h*.35,.13);
     for(const x of [-.35,.35])b(ink,w*x,-h*.1,0,.07,h*.8,d*.55);
@@ -267,6 +313,13 @@ export function buildFlingView(stage,sign){
       for(const [radius,paint] of [[1.9,ink],[1.56,cream],[1.2,color],[.80,cream],[.41,0xdd5e51]]){
         const panel=model(stage,'drum',paint,x,2.06,z-2.15+(.1*(2-radius)),radius*2,.11,radius*2);
         panel.rotateX(Math.PI/2);
+      }
+    }
+    if(['magnet','airbrake','vortex'].includes(key)){
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        const strip=block(stage,cream,x+Math.sin(a)*r*.78,.089,z+Math.cos(a)*r*.78,.17,.019,r*.24);
+        strip.rotation.y=a;
       }
     }
     if(key==='fan'){

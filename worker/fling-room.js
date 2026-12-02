@@ -1,5 +1,5 @@
 import {newFlingState,runFling} from './fling-simulation.js';
-import {flingTuning} from '../public/fling-map.js';
+import {flingPlacements,flingTuning} from '../public/fling-map.js';
 
 const scopeSql="(CASE WHEN COALESCE(json_extract(state,'$.instance'),'')<>'' THEN '@'||json_extract(state,'$.instance')||':fling' ELSE room||':fling' END)";
 const eligibleFlingPeer=(query,scope,now,id)=>query(`SELECT owner,state FROM presence WHERE updated>? AND id=? AND
@@ -36,7 +36,7 @@ export async function updateFlingRoom(query,scope,p,now,commands=[],account=null
   }
   for(let retry=0;retry<3;retry++){
     const state=JSON.parse(row.state);
-    if(!commands.length&&now-row.updated<flingTuning.snapshotMs&&(!state.holds[p.id]||now-state.holds[p.id].at<500)){
+    if(state.objects.length===flingPlacements.length&&!commands.length&&now-row.updated<flingTuning.snapshotMs&&(!state.holds[p.id]||now-state.holds[p.id].at<500)){
       return {state,revision:row.revision};
     }
     const elapsed=Math.max(0,now-row.updated)/1000;

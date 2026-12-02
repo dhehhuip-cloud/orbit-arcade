@@ -95,3 +95,34 @@ test('maximum-speed throws meet a barrier instead of crossing it',()=>{
   assert(state.objects[0][2]>-36.1);
   assert(state.hits>0);
 });
+
+test('a room saved before the expansion keeps old IDs and initializes new bodies',()=>{
+  const state=newFlingState();
+  state.objects=state.objects.slice(0,43);
+  state.objects[0][0]=1.7;
+  runFling(state,0,6000,[],first);
+  assert.equal(flingPlacements.length,58);
+  assert.equal(state.objects.length,flingPlacements.length);
+  assert.equal(state.objects[0][0],1.7);
+  assert.equal(state.objects[43][0],flingPlacements[43].x);
+});
+
+test('magnet attracts metal but leaves rubber alone, brake slows and vortex moves bodies',()=>{
+  const state=newFlingState();
+  const steel=flingPlacements.findIndex(p=>p.type.id==='steel');
+  const rubber=flingPlacements.findIndex(p=>p.type.id==='rubber');
+  const beach=flingPlacements.findIndex(p=>p.type.id==='beach');
+  const buoy=flingPlacements.findIndex(p=>p.type.id==='buoy');
+  state.objects[steel].splice(0,3,46,1.8,11);
+  state.objects[steel][13]=1;
+  state.objects[rubber].splice(0,3,46,1.8,13);
+  state.objects[beach].splice(0,3,12,2,-20);
+  state.objects[beach][7]=12;
+  state.objects[buoy].splice(0,3,-52,1.6,-22);
+  state.objects[buoy][13]=1;
+  runFling(state,.15,6000,[],first);
+  assert(state.objects[steel][7]>1);
+  assert(Math.abs(state.objects[rubber][7])<.02);
+  assert(state.objects[beach][7]<10);
+  assert(state.objects[buoy][9]<-.35);
+});
