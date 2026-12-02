@@ -1,4 +1,4 @@
-import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,readdir,rm} from 'node:fs/promises';
 const files={
   '/':['public/index.html','text/html'],
   '/style.css':['public/style.css','text/css'],
@@ -27,20 +27,40 @@ const files={
 };
 const assets={};
 for(const [url,[file,type]] of Object.entries(files)) assets[url]=[type+'; charset=utf-8',await readFile(file,'utf8')];
+const audioDir='public/audio/npc/';
+const dialogue=JSON.parse(await readFile(audioDir+'dialogue.json','utf8'));
+const clips={};
+for(const name of await readdir(audioDir)){
+  if(!/^[a-z0-9-]+\.mp3$/.test(name)) continue;
+  const path='/audio/npc/'+name;
+  assets[path]=['audio/mpeg',await readFile(audioDir+name,'base64'),true];
+  if(dialogue[name]) clips[dialogue[name]]='.'+path;
+}
+assets['/npc-clips.js']=['text/javascript; charset=utf-8','export const npcClips='+JSON.stringify(clips)+';\n'];
 if(process.argv.includes('--pages')){
+  if(!process.env.ORBIT_API_ORIGIN||!process.env.ORBIT_PAGES_URL)
+    throw new Error('Set ORBIT_API_ORIGIN and ORBIT_PAGES_URL before building GitHub Pages.');
+  const apiUrl=new URL(process.env.ORBIT_API_ORIGIN);
+  const pageUrl=new URL(process.env.ORBIT_PAGES_URL);
+  const secureOrigin=/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i;
+  if(!secureOrigin.test(apiUrl.origin)||apiUrl.href!==apiUrl.origin+'/'||!secureOrigin.test(pageUrl.origin)||
+      pageUrl.href!==pageUrl.origin+pageUrl.pathname||!/^[A-Za-z0-9_./-]+$/.test(pageUrl.pathname))
+    throw new Error('Set ORBIT_API_ORIGIN to a bare HTTPS origin and ORBIT_PAGES_URL to the HTTPS game URL.');
+  await rm('dist/pages',{recursive:true,force:true});
   await mkdir('dist/pages',{recursive:true});
-  const csp="default-src 'self'; connect-src 'self' https://orbit-arcade.dhehhuip.chatgpt.site; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'";
-  await Promise.all(Object.entries(assets).map(([url,[,body]])=>{
+  const csp="default-src 'self'; connect-src 'self' "+apiUrl.origin+"; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'";
+  await Promise.all(Object.entries(assets).map(async ([url,[,body,binary]])=>{
     const name=url==='/'?'index.html':url.slice(1);
-    if(url==='/') body=body.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">');
-    if(url==='/Orbit-Arcade-Setup.cmd') body=body.replace('__ORBIT_ORIGIN__','https://dhehhuip-cloud.github.io/orbit-arcade');
-    return writeFile('dist/pages/'+name,body);
+    if(url==='/') body=body.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'"><meta name="orbit-api-origin" content="'+apiUrl.origin+'">');
+    if(url==='/Orbit-Arcade-Setup.cmd') body=body.replace('__ORBIT_ORIGIN__',pageUrl.href.replace(/\/$/,''));
+    if(url.startsWith('/audio/')) await mkdir('dist/pages/audio/npc',{recursive:true});
+    return writeFile('dist/pages/'+name,binary?Buffer.from(body,'base64'):body);
   }));
   await writeFile('dist/pages/.nojekyll','');
   process.exit(0);
 }
 await mkdir('dist/server',{recursive:true});
-const world=assets['/world.js'][1];
+const world=assets['/world.js'][1].replace(/^export (?=(?:const|function)\b)/gm,'');
 const account=await readFile('worker/account.js','utf8');
 const experiences=await readFile('worker/experiences.js','utf8');
 const social=await readFile('worker/coast-social.js','utf8');

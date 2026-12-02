@@ -1,3 +1,4 @@
+import {npcClips} from './npc-clips.js';
 import * as T from './three.js';
 import {coastHeight,coastCrab,coastStops,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
 const add=(parent,obj,x,y,z)=>{obj.position.set(x,y,z);parent.add(obj);return obj;};
@@ -215,32 +216,40 @@ export function eggScene(stage,box,sign){
 
 export function bindNpcVoice(toggle){
   const speech=window.speechSynthesis;
-  let enabled=localStorage.getItem('orbit-npc-voice')!=='off',unlocked=false;
-  let current;
+  const audio=typeof Audio==='function'?new Audio():null;
+  let enabled=localStorage.getItem('orbit-npc-voice')!=='off',unlocked=false,sequence=0;
   const label=()=>{toggle.textContent=enabled?'NPC 음성 켜짐':'NPC 음성 꺼짐';toggle.setAttribute('aria-pressed',String(enabled));};
   const unlock=()=>{unlocked=true;speech?.getVoices();};
+  const stop=()=>{sequence++;audio?.pause();speech?.cancel();};
+  const speak=(speaker,line)=>{
+    if(!speech||typeof SpeechSynthesisUtterance!=='function') return;
+    const utterance=new SpeechSynthesisUtterance(line);
+    utterance.lang='ko-KR';
+    const voice=speech.getVoices().find(item=>/^ko\b/i.test(item.lang));
+    if(voice) utterance.voice=voice;
+    utterance.pitch=speaker.includes('꽃게')?1.24:.95;
+    utterance.rate=.98;
+    speech.speak(utterance);
+  };
   addEventListener('pointerdown',unlock,{once:true});
   addEventListener('keydown',unlock,{once:true});
-  toggle.disabled=!speech;
+  toggle.disabled=!speech&&(!audio||!Object.keys(npcClips).length);
   toggle.onclick=()=>{
     enabled=!enabled;localStorage.setItem('orbit-npc-voice',enabled?'on':'off');
-    if(!enabled) speech?.cancel();
+    if(!enabled) stop();
     label();
   };
   label();
   return {
-    unlock,
+    unlock,stop,
     play(speaker,line){
-      if(!enabled||!unlocked||!speech||document.hidden) return;
-      speech.cancel();
-      current=new SpeechSynthesisUtterance(line);
-      current.lang='ko-KR';
-      const voice=speech.getVoices().find(item=>/^ko\b/i.test(item.lang));
-      if(voice) current.voice=voice;
-      current.pitch=speaker.includes('꽃게')?1.24:.95;
-      current.rate=.98;
-      speech.speak(current);
-    },
-    stop(){if(current) speech?.cancel();current=undefined;}
+      if(!enabled||!unlocked||document.hidden) return;
+      stop();
+      if(audio&&Object.hasOwn(npcClips,line)){
+        audio.src=new URL(npcClips[line],import.meta.url).href;
+        const cue=sequence;
+        audio.play().catch(()=>{if(cue===sequence&&!document.hidden) speak(speaker,line);});
+      }else speak(speaker,line);
+    }
   };
 }

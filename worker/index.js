@@ -30,7 +30,7 @@ const publicPlayer=(p,now,sampledAt=now)=>({
   hatch_rig:p.hatch_rig,egg_collection:p.egg_collection
 });
 
-async function sync(data,db,request) {
+async function sync(data,db,request,remote) {
   const now=Date.now();
   const query=(sql,...args)=>db.prepare(sql).bind(...args);
   const joining=data.join===true;
@@ -41,7 +41,7 @@ async function sync(data,db,request) {
   let account=await digest(token);
   let row,party,signedIn;
   if(joining){
-    signedIn=await sessionAccount(request,db);
+    signedIn=await sessionAccount(request,db,remote);
     if(signedIn) account=signedIn.profile_id;
     else if(await query('SELECT 1 FROM orbit_accounts WHERE profile_id=?',account).first()){
       token=secret();
@@ -49,7 +49,7 @@ async function sync(data,db,request) {
     }
     party=await activeParty(query,account);
   }else{
-    const session=requestSession(request);
+    const session=requestSession(request,remote);
     const sessionDigest=session?await digest(session):'';
     // Resolve identity and the simulation's related records in the same D1 read.
     row=await query(`
@@ -395,9 +395,9 @@ async function sync(data,db,request) {
   return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now},{headers:{'Cache-Control':'no-store'}});
 }
 
-async function apiRequest(request,db,url){
+async function apiRequest(request,{DB:db,ORBIT_PAGES_ORIGIN:pagesOrigin},url){
   const origin=request.headers.get('Origin');
-  const pages=isPagesRequest(request);
+  const pages=!!pagesOrigin&&origin===pagesOrigin&&origin!==url.origin;
   if(origin&&origin!==url.origin&&!pages) return json({error:'요청 주소를 확인해 주세요.'},403);
   const path=url.pathname;
   const allowed=path==='/api/account/me'?'GET':'POST';
@@ -411,8 +411,8 @@ async function apiRequest(request,db,url){
   }else if(request.method!==allowed) response=json({error:'지원하지 않는 요청이에요.'},405);
   else if(path==='/api/sync'){
     const data=await readJson(request,24576);
-    response=data&&typeof data==='object'?await sync(data,db,request):json({},400);
-  }else response=await accountRequest(request,db,path.slice('/api/account/'.length));
+    response=data&&typeof data==='object'?await sync(data,db,request,pages):json({},400);
+  }else response=await accountRequest(request,db,path.slice('/api/account/'.length),pages);
   response.headers.append('Vary','Origin');
   if(pages) response.headers.set('Access-Control-Allow-Origin',pagesOrigin);
   return response;
@@ -422,7 +422,7 @@ export default {
   async fetch(request,env) {
     const url=new URL(request.url);
     const path=url.pathname;
-    if(path==='/api/sync'||path.startsWith('/api/account/')) return apiRequest(request,env.DB,url);
+    if(path==='/api/sync'||path.startsWith('/api/account/')) return apiRequest(request,env,url);
     if(path==='/health') return Response.json({ready:!!env.DB});
     if(path==='/Orbit-Arcade-Setup.cmd'){
       if(!['https:','http:'].includes(url.protocol)||!/^[a-z0-9.-]+$/i.test(url.hostname)) return new Response(null,{status:400});
@@ -430,8 +430,8 @@ export default {
       return new Response(installer,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=Orbit-Arcade-Setup.cmd','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
     }
     if(Object.hasOwn(assets,path)) {
-      const [type,body]=assets[path];
-      return new Response(body,{headers:{'Content-Type':type,'Cache-Control':path.startsWith('/three')?'public,max-age=86400':'no-cache','X-Content-Type-Options':'nosniff'}});
+      const [type,body,binary]=assets[path];
+      return new Response(binary?Uint8Array.from(atob(body),ch=>ch.charCodeAt(0)):body,{headers:{'Content-Type':type,'Cache-Control':path.startsWith('/three')?'public,max-age=86400':'no-cache','X-Content-Type-Options':'nosniff'}});
     }
     return new Response('페이지를 찾을 수 없어요.',{status:404});
   }

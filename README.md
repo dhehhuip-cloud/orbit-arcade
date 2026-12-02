@@ -1,51 +1,65 @@
 # Orbit Arcade
 
-솔라 만 관광, 친구 파티, 코인 노다지, 달빛 알 구조대와 펄스 아레나가 있는 3D 브라우저 게임입니다. 이 저장소에는 v20의 게임 클라이언트, 서버와 D1 스키마가 들어 있습니다.
+솔라 만 관광, 친구 파티, 코인 노다지, 달빛 알 구조대와 펄스 아레나가 있는 3D 브라우저 게임입니다. 이 GitHub 저장소가 게임의 개발 원본입니다.
 
-**[Orbit Arcade 플레이](https://dhehhuip-cloud.github.io/orbit-arcade/)** — 현재 운영 중인 공개 게임입니다. 친구에게는 이 링크를 공유하세요. ChatGPT 계정 없이 입장할 수 있으며, 친구 등록에는 Orbit Arcade 계정을 사용합니다.
+**[Orbit Arcade 플레이](https://dhehhuip-cloud.github.io/orbit-arcade/)**
 
-## 소스 받기
+## GitHub에서 개발하기
+
+1. 저장소의 **Code → Codespaces → Create codespace on main**을 눌러 브라우저에서 VS Code를 엽니다.
+2. 터미널에서 아래 명령을 실행합니다.
+3. **Ports**에 나타난 **8787 · Orbit Arcade**를 엽니다. 코드 변경 시 서버가 다시 빌드됩니다.
+
+~~~sh
+npm run dev
+~~~
+
+PC의 VS Code에서도 같은 방식으로 실행할 수 있습니다. Node.js 24를 설치한 뒤 저장소를 받아 처음에 npm ci를 실행하세요.
 
 ~~~powershell
 git clone https://github.com/dhehhuip-cloud/orbit-arcade.git
 cd orbit-arcade
-~~~
-
-이전 패키지에 포함된 orbit-arcade.bundle 파일로 GitHub 이전 전 커밋 이력을 로컬에서 열 수 있습니다.
-
-## PC에서 실행하기
-
-Node.js 24를 설치한 뒤 저장소 폴더에서 실행합니다.
-
-~~~powershell
 npm ci
-npm run build
-npx wrangler d1 migrations apply DB --local
-npx wrangler dev
+npm run dev
 ~~~
 
-브라우저에서 [http://localhost:8787](http://localhost:8787)을 엽니다. 로컬 계정과 저장 기록은 프로젝트의 .wrangler 폴더에 저장됩니다.
+PC에서는 [http://127.0.0.1:8787](http://127.0.0.1:8787)을 엽니다. 개발용 D1에 스키마가 자동 적용되며 테스트 계정과 코인은 로컬 .wrangler 폴더에 저장됩니다.
+
+## 수정할 파일
+
+| 작업 | 경로 |
+| --- | --- |
+| 메뉴와 모바일 UI | public/index.html, public/style.css |
+| 맵, 충돌, 밸런스, NPC 대사 | public/world.js |
+| 3D 모델·장식 | public/coast.js, public/coast-detail.js, public/adventures-view.js |
+| 로그인과 실시간 멀티플레이 | worker/account.js, worker/index.js, worker/friends.js |
+| DB 변경 | drizzle/의 새 SQL 마이그레이션 |
+| 환경음·음악 | public/coast-audio.js, public/expansion.js |
+| NPC 음성 | public/audio/npc/dialogue.json 및 같은 폴더의 MP3 |
+
+NPC 음성 파일을 붙이려면 dialogue.json에 있는 파일명을 사용해 MP3를 같은 폴더에 추가합니다. 빌드가 파일을 찾아 Pages와 Worker에 포함합니다. 연결된 파일이 없는 대사는 브라우저의 한국어 음성 합성을 사용하며, 화면 자막도 함께 나옵니다.
 
 ## GitHub Pages 배포
 
-main에 변경이 올라오면 Publish Orbit Arcade Pages 워크플로가 게임 화면을 GitHub Pages에 배포합니다. Pages에서 게임을 열면 로그인, 저장, 실시간 멀티플레이는 운영 API와 기존 D1을 사용합니다. 기존 플레이어는 같은 게임 아이디로 로그인할 수 있습니다.
+PR에서 게임 및 Worker 빌드와 D1 스키마 적용을 검사합니다. main에 병합하면 **Publish Orbit Arcade Pages**가 게임 화면을 공개 주소에 배포합니다. 플레이 중인 계정·코인·친구 데이터는 현재 운영 API를 사용합니다.
 
-## 별도 Cloudflare Worker 배포
+## 독립 서버 배포
 
-GitHub Actions로 독립 Worker도 배포할 수 있습니다. Worker는 화면과 로그인, 저장, 멀티플레이 API를 같은 주소에서 제공합니다.
+서버도 이 저장소의 코드로 Cloudflare Workers에 배포할 수 있습니다. Worker가 게임 화면, API, 실시간 멀티플레이를 한 주소에서 제공합니다.
 
-1. 새 GitHub 저장소를 만들거나 기존 저장소를 지정합니다. 소스를 비공개로 관리하면서 게임 URL은 공개할 수 있습니다.
-2. Cloudflare에서 D1 데이터베이스 orbit-arcade를 만들고 ID를 확인합니다.
-3. GitHub 저장소의 **Settings → Secrets and variables → Actions**에서 아래 값을 등록합니다.
-4. **Actions → Deploy Orbit Arcade → Run workflow**를 실행합니다. 완료되면 실행 로그에 표시된 Worker URL을 열고, 테스트 계정 두 개로 로그인과 친구 합류를 확인합니다.
+1. Cloudflare에서 D1 데이터베이스를 만듭니다.
+2. GitHub 저장소의 **Settings → Secrets and variables → Actions**에 아래 값을 등록합니다.
+3. **Actions → Deploy Orbit Arcade → Run workflow**를 실행합니다.
+4. 새 서버에 기존 데이터를 복원하고 검증한 뒤 GitHub Actions의 ORBIT_API_ORIGIN 변수에 Worker의 HTTPS 주소를 넣습니다. **Publish Orbit Arcade Pages**를 다시 실행하면 플레이 주소는 그대로 두고 API 서버를 바꿀 수 있습니다.
 
 | 구분 | 이름 | 값 |
 | --- | --- | --- |
 | Variable | CLOUDFLARE_ACCOUNT_ID | Cloudflare 계정 ID |
-| Variable | ORBIT_D1_DATABASE_ID | 새 D1 데이터베이스 ID |
+| Variable | ORBIT_D1_DATABASE_ID | 대상 D1 데이터베이스 ID |
 | Variable (선택) | ORBIT_D1_DATABASE_NAME | 기본값 orbit-arcade |
 | Variable (선택) | ORBIT_WORKER_NAME | 기본값 orbit-arcade |
-| Secret | CLOUDFLARE_API_TOKEN | 대상 계정의 Workers 배포 및 D1 관리 권한을 가진 토큰 |
+| Variable (선택) | ORBIT_API_ORIGIN | Pages에서 연결할 HTTPS API 주소 |
+| Secret | CLOUDFLARE_API_TOKEN | 대상 계정의 Workers 배포 및 D1 관리 토큰 |
 
 ## 운영 데이터 이어서 사용하기
 

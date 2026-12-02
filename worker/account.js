@@ -5,16 +5,14 @@ const sessionCookie='orbit_account';
 const cookieToken=request=>request.headers.get('Cookie')?.match(/(?:^|;\s*)orbit_account=([a-f0-9]{64})(?:;|$)/)?.[1];
 const cookie=(value,age)=>sessionCookie+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
 const sessionAge=34560000;
-const pagesOrigin='https://dhehhuip-cloud.github.io';
-const isPagesRequest=request=>request.headers.get('Origin')===pagesOrigin;
-const requestSession=request=>isPagesRequest(request)?
+const requestSession=(request,remote)=>remote?
   request.headers.get('Authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]:cookieToken(request);
 const json=(data,status=200,setCookie)=>Response.json(data,{status,headers:{
   'Cache-Control':'no-store',...(setCookie?{'Set-Cookie':setCookie}:{})
 }});
 const sql=(db,statement,...args)=>db.prepare(statement).bind(...args);
-async function sessionAccount(request,db) {
-  const token=requestSession(request);
+async function sessionAccount(request,db,remote) {
+  const token=requestSession(request,remote);
   return token?sql(db,'SELECT profile_id FROM orbit_sessions WHERE digest=?',await digest(token)).first():null;
 }
 async function passwordHash(password,salt) {
@@ -41,20 +39,20 @@ async function readJson(request,maxBytes=8192) {
   }
   try {return JSON.parse(body+decoder.decode());} catch {return null;}
 }
-async function accountRequest(request,db,action) {
+async function accountRequest(request,db,action,remote) {
   if(action==='me' && request.method==='GET') {
-    const current=await sessionAccount(request,db);
+    const current=await sessionAccount(request,db,remote);
     const account=current?await sql(db,'SELECT username FROM orbit_accounts WHERE profile_id=?',current.profile_id).first():null;
-    const cookies=account&&!isPagesRequest(request)?cookie(cookieToken(request),sessionAge):undefined;
+    const cookies=account&&!remote?cookie(cookieToken(request),sessionAge):undefined;
     return json({username:account?.username??null},200,cookies);
   }
   if(request.method!=='POST') return json({error:'지원하지 않는 요청이에요.'},405);
   const data=await readJson(request);
   if(!data) return json({error:'입력 내용을 확인해 주세요.'},400);
-  const previous=requestSession(request);
+  const previous=requestSession(request,remote);
   if(action==='logout') {
     if(previous) await sql(db,'DELETE FROM orbit_sessions WHERE digest=?',await digest(previous)).run();
-    return json({username:null},200,isPagesRequest(request)?undefined:cookie('',0));
+    return json({username:null},200,remote?undefined:cookie('',0));
   }
   if(!['login','signup'].includes(action)) return json({error:'페이지를 찾을 수 없어요.'},404);
   const username=typeof data.username==='string'?data.username.trim().toLowerCase():'';
@@ -93,6 +91,6 @@ async function accountRequest(request,db,action) {
     throw error;
   }
   if(action==='login') await sql(db,'DELETE FROM orbit_login_limits WHERE bucket=?',bucket).run();
-  if(isPagesRequest(request)) return json({username,sessionToken:token});
+  if(remote) return json({username,sessionToken:token});
   return json({username},200,cookie(token,sessionAge));
 }

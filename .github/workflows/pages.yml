@@ -2,6 +2,7 @@ name: Publish Orbit Arcade Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,12 +20,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build:pages
+      - run: npm run build
+      - run: npx --no-install wrangler d1 migrations apply DB --local
       - uses: actions/configure-pages@v5
+        id: pages
+      - run: npm run build:pages
+        env:
+          ORBIT_API_ORIGIN: ${{ vars.ORBIT_API_ORIGIN || 'https://orbit-arcade.dhehhuip.chatgpt.site' }}
+          ORBIT_PAGES_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist/pages
   publish:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 12
