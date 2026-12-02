@@ -2,19 +2,16 @@
 
 솔라 만 관광, 친구 파티, 코인 노다지, 달빛 알 구조대와 펄스 아레나가 있는 3D 브라우저 게임입니다. 이 저장소에는 v20의 게임 클라이언트, 서버와 D1 스키마가 들어 있습니다.
 
-## GitHub 이전 파일로 시작하기
+**[Orbit Arcade 플레이](https://orbit-arcade.dhehhuip.chatgpt.site/)** — 현재 운영 중인 공개 게임입니다. 친구에게는 이 링크를 공유하세요. ChatGPT 계정 없이 입장할 수 있으며, 친구 등록에는 Orbit Arcade 계정을 사용합니다.
 
-Orbit-Arcade-GitHub.zip을 압축 해제한 뒤 Windows 터미널에서 아래 명령을 실행하면 기존 커밋 이력을 포함한 저장소가 만들어집니다. 소스 파일만 열어보려면 압축 안의 Orbit-Arcade-Source 폴더를 사용하세요.
+## 소스 받기
 
 ~~~powershell
-git clone .\orbit-arcade.bundle orbit-arcade
+git clone https://github.com/dhehhuip-cloud/orbit-arcade.git
 cd orbit-arcade
-git remote remove origin
-gh auth login
-gh repo create orbit-arcade --public --source=. --remote=origin --push
 ~~~
 
-기존 저장소를 쓰는 경우 gh repo create 명령 대신 해당 저장소를 원격으로 연결합니다. 두 저장소에 별도 이력이 있다면 먼저 이력을 확인한 뒤 병합합니다.
+이전 패키지에 포함된 orbit-arcade.bundle 파일로 GitHub 이전 전 커밋 이력을 로컬에서 열 수 있습니다.
 
 ## PC에서 실행하기
 
