@@ -1,5 +1,5 @@
 import * as T from './three.js';
-import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls,windCards,windRoutes,nearWindCard} from './world.js';
+import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls,windCards,windRoutes,nearWindCard,isMine,pickaxes,deepPickaxes,deepMineWalls} from './world.js';
 import {buildCoast} from './coast.js';
 import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from './experiences.js';
 import {createMotionClock,createRemoteMotion,positionPassenger} from './motion.js';
@@ -117,7 +117,7 @@ map.append(mapPlayer);
 const descriptions={
   arena:'시안과 코랄이 겨루는 1인칭 펄스 태그 경기. 1대1부터 5대5까지 팀 규모를 고르고, 장비 네 가지를 바꿔 가며 먼저 다섯 라운드를 이기세요.',
   egg:'달빛 항구에서 순찰 드론을 피해 서로 다른 알 8종을 찾아 부화시키세요. 보육소 수익으로 운반 장비를 강화할 수 있어요.',
-  mine:'기본 곡괭이로 채굴을 시작하세요. 코인석은 7등급이고 캐낸 자리에 새로 자라요. 채굴 코인으로 곡괭이를 강화해 더 큰 광맥을 캐세요.',
+  mine:'코인석을 캐서 곡괭이를 강화하세요. 7단계 곡괭이의 알 수 없는 강화로 철길 끝 심층 승강기를 열 수 있어요.',
   race:'관광 월드와 분리된 해안 코스에서 7개 체크포인트를 순서대로 통과하세요. 보유한 탈것 중 가장 빠른 모델로 출발해요. 파티로 입장하면 친구와 같은 카운트다운으로 출발합니다.',
   house:'나만의 집에서 소파에 앉아 라디오를 켜고, 벽과 가구의 테마와 조명을 바꾸세요. 파티장이라면 파티를 집으로 데려올 수 있어요.',
   metro:'길이 280m의 지하철역을 탐색해 매표소, 환승 통로, 종점 안내판에서 단서를 모으세요. 단서가 가리키는 승강장에서 막차에 탑승하면 클리어예요.',
@@ -166,6 +166,7 @@ function renderShop(){
   el('equipped').textContent=wardrobe[profile.color]?.name||'';
 }
 function recent(game){
+  if(game==='deep') game='mine';
   if(!descriptions[game]) return;
   el('recent').hidden=false;
   el('recent-game').textContent=games[game].title;
@@ -208,6 +209,34 @@ function mesh(group,geometry,color,x,y,z,glow=0) {
   return object;
 }
 const box=(group,x,y,z,w,h,d,color)=>mesh(group,new T.BoxGeometry(w,h,d),color,x,y,z);
+function makeMinePick(parent){
+  const pick=new T.Group();
+  const handle=mesh(pick,new T.CylinderGeometry(.036,.042,.78,10),0x775643,0,.29,0);
+  handle.material.roughness=.81;
+  const grip=mesh(pick,new T.CylinderGeometry(.048,.047,.24,12),0x2f3047,0,.015,0);
+  grip.material.roughness=.98;
+  const shape=new T.Shape();
+  shape.moveTo(-.39,.49);shape.quadraticCurveTo(-.18,.72,0,.71);
+  shape.quadraticCurveTo(.22,.69,.37,.52);
+  shape.lineTo(.42,.44);shape.quadraticCurveTo(.23,.52,0,.56);
+  shape.quadraticCurveTo(-.22,.6,-.39,.49);
+  const blade=mesh(pick,new T.ExtrudeGeometry(shape,{depth:.058,bevelEnabled:true,bevelSize:.015,bevelThickness:.019,bevelSegments:2,steps:1}),0x94abba,0,0,-.025);
+  blade.material.metalness=.62;
+  blade.material.roughness=.33;
+  pick.userData.blade=blade.material;
+  parent.add(pick);
+  return pick;
+}
+function drawMinePick(model,toolId){
+  if(model.userData.tool===toolId) return;
+  model.userData.tool=toolId;
+  const tool=toolId<0?deepPickaxes[-toolId-1]:pickaxes[toolId-1];
+  model.userData.blade.color.setHex(tool?.color??0x94abba);
+}
+const cameraPick=makeMinePick(camera);
+cameraPick.visible=false;
+cameraPick.scale.setScalar(.66);
+
 function sign(group,label,x,y,z,color='white',scale=1) {
   const canvas=document.createElement('canvas');
   canvas.width=512;
@@ -327,6 +356,7 @@ function build(next) {
   el('coast-district').textContent='';
   el('coast-route').textContent='';
   const inGame=mode!=='hub';
+  cameraPick.visible=false;
   if(inGame) wardrobeScreen.hidden=true;
   yaw=0;
   pitch=-.17;
@@ -334,11 +364,11 @@ function build(next) {
   map.hidden=mode!=='explore';
   clearControls();
   el('messages').replaceChildren();
-  if(inGame) {localStorage.setItem('orbit-recent',mode);recent(mode);}
+  if(inGame) {const game=mode==='deep'?'mine':mode;localStorage.setItem('orbit-recent',game);recent(game);}
   scenery=new T.Group();
   scene.add(scenery);
   coins=[];
-  const sky={mine:0x302934,egg:0x363e65,arena:0x233244,race:0xdcb293,house:0xc39db0,metro:0x253745,coast:0xdcb293,explore:0x151f3d,hub:0x272d55,jump:0x3a3266,coins:0x53384e,lava:0x502b42}[mode];
+  const sky={deep:0x222740,mine:0x302934,egg:0x363e65,arena:0x233244,race:0xdcb293,house:0xc39db0,metro:0x253745,coast:0xdcb293,explore:0x151f3d,hub:0x272d55,jump:0x3a3266,coins:0x53384e,lava:0x502b42}[mode];
   scene.background=new T.Color(sky);
   const onCoast=mode==='coast'||mode==='race';
   scene.fog=new T.FogExp2(sky,onCoast?.00175:mode==='explore'?.009:mode==='metro'?.012:.017);
@@ -346,7 +376,7 @@ function build(next) {
   camera.updateProjectionMatrix();
   light.position.set(...(onCoast?[75,55,-42]:[-6,12,7]));
   light.intensity=2.2;
-  light.color.setHex(0xffdfcc);
+  light.color.setHex(mode==='deep'?0xcac8ff:0xffdfcc);
   const hemisphere=scene.children.find(node=>node.isHemisphereLight);
   hemisphere.intensity=2.2;
   hemisphere.color.setHex(0xdbdeff);
@@ -369,10 +399,10 @@ function build(next) {
   }
   const starGeometry=new T.BufferGeometry();
   starGeometry.setAttribute('position',new T.BufferAttribute(stars,3));
-  if(onCoast||mode==='house'||mode==='metro'||mode==='mine') starGeometry.dispose();
+  if(onCoast||mode==='house'||mode==='metro'||isMine(mode)) starGeometry.dispose();
   else scenery.add(new T.Points(starGeometry,new T.PointsMaterial({color:0xdedaff,size:.13})));
   if(mode==='explore') buildOutpost();
-  for(const [x,y,z,w,d,c] of (mode==='explore'||mode==='mine')?[]:(maps[mode]??[])) {
+  for(const [x,y,z,w,d,c] of (mode==='explore'||isMine(mode))?[]:(maps[mode]??[])) {
     box(scenery,x,y-.52,z,w,1.04,d,c);
     box(scenery,x,y-.73,z,w+.12,.16,d+.12,games[mode].color);
     const grid=new T.GridHelper(w,Math.max(2,Math.round(w)),c,0x747da0);
@@ -1450,6 +1480,18 @@ if(renderer) {
       const partnerAvatar=pose.highFive&&chars.get(pose.highFive.target);
       const pairTime=Math.min(actionTime,partnerAvatar?.renderTime??serverTime);
       animateAvatar(avatar,pose,actionTime,dt,speed,partnerAvatar?.pose,pairTime);
+      if(isMine(mode)&&pose.mineTool){
+        const hand=avatar.arms[1];
+        if(!avatar.minePick) avatar.minePick=makeMinePick(hand);
+        const pick=avatar.minePick;
+        drawMinePick(pick,pose.mineTool);
+        const progress=(actionTime-(pose.lastPick??0))/320;
+        const swing=progress>=0&&progress<1?Math.sin(Math.PI*progress):0;
+        pick.visible=true;
+        pick.position.set(.025,-.48,.04);
+        pick.rotation.set(-1.28,.06,-.19);
+        hand.rotation.x-=.63+swing*1.23;
+      }else if(avatar.minePick) avatar.minePick.visible=false;
       if(pose.ride===4){
         const turn=pose.heading-(avatar.carHeading??pose.heading);
         const angularSpeed=Math.atan2(Math.sin(turn),Math.cos(turn))/Math.max(.001,dt);
@@ -1469,9 +1511,9 @@ if(renderer) {
       target.copy(anchor);
       if(!firstPerson) {
         let distance=mine.ride===4||mine.passenger?7.6:mode==='house'?3.1:4.9;
-        if(mode==='house'||mode==='mine'){
+        if(mode==='house'||isMine(mode)){
           // Clip the camera arm against the room's inner bounds.
-          const roomBounds=mode==='mine'?[['x',-24,24],['y',.22,4.82],['z',-38.05,38.05]]:
+          const roomBounds=isMine(mode)?[['x',-24,24],['y',.22,4.82],['z',-38.05,38.05]]:
             [['x',-12.2,12.2],['y',.22,5.1],['z',-10.13,10.2]];
           for(const [axis,lower,upper] of roomBounds){
             const component=forward[axis];
@@ -1479,6 +1521,15 @@ if(renderer) {
             if(component<-.001) distance=Math.min(distance,(anchor[axis]-upper)/component);
           }
           distance=Math.max(.12,distance);
+          if(mode==='deep'){
+            for(let probe=.38;probe<distance;probe+=.24){
+              look.copy(anchor).addScaledVector(forward,-probe);
+              if(deepMineWalls.some(([x,z,w,d,h])=>look.y<h+.16&&Math.abs(look.x-x)<w/2+.18&&Math.abs(look.z-z)<d/2+.18)){
+                distance=Math.max(.15,probe-.26);
+                break;
+              }
+            }
+          }
         }else if(mode==='explore'||mode==='coast'||mode==='race'){
           for(let probe=.45;probe<distance;probe+=.24){
             look.copy(anchor).addScaledVector(forward,-probe);
@@ -1498,7 +1549,7 @@ if(renderer) {
       if(photo) camera.position.copy(photoCameraPosition);
       else if(snap||mode==='coast'&&atLighthouseDeck(mine)) camera.position.copy(target);
       else camera.position.lerp(target,1-Math.exp(-dt*22));
-      if(mode==='mine'&&!photo){
+      if(isMine(mode)&&!photo){
         camera.position.x=T.MathUtils.clamp(camera.position.x,-24,24);
         camera.position.z=T.MathUtils.clamp(camera.position.z,-38.03,38.03);
         const roof=Math.sqrt(Math.max(.01,1-(camera.position.x/24.36)**2))*8.5-.65;
@@ -1524,6 +1575,14 @@ if(renderer) {
       camera.lookAt(look);
       const showingItem=firstPerson&&!conversation&&!photo&&!mine.ride&&!mine.passenger;
       const eating=mine.heldItem===3;
+      cameraPick.visible=showingItem&&isMine(mode)&&!!mine.mineTool;
+      if(cameraPick.visible){
+        drawMinePick(cameraPick,mine.mineTool);
+        const progress=(serverTime-(mine.lastPick??0))/320;
+        const swing=progress>=0&&progress<1?Math.sin(Math.PI*progress):0;
+        cameraPick.position.set(.28,-.46-.05*swing,-.74);
+        cameraPick.rotation.set(-.23-1.20*swing,-.24,-.27);
+      }
       heldCup.visible=showingItem&&mine.heldItem!=null&&mine.heldItem<3;
       heldFood.visible=showingItem&&eating;
       if(heldCup.visible||heldFood.visible){

@@ -1,9 +1,9 @@
-const modes=Object.keys(games);
+const modes=Object.keys(games).filter(mode=>mode!=='deep');
 const safe=value=>Number.isFinite(value)?Math.max(-1,Math.min(1,value)):0;
 const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const secretFormat=/^[a-f0-9]{64}$/;
 const sessionFormat=/^[a-f0-9-]{36}$/;
-const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig,postcards,wind_badges,wind_bests';
+const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig,postcards,wind_badges,wind_bests,mine_attuned,mine_deep,mine_tool';
 const profileView=p=>Object.fromEntries(playerFields.split(',').map(key=>[key,p[key]]));
 const idle={x:0,z:0,jump:false};
 const peerGrace=10000;
@@ -28,7 +28,8 @@ const publicPlayer=(p,now,sampledAt=now)=>({
   heldItem:p.heldItem?.item??null,itemUseAt:p.itemUse?.at??0,
   pet:p.pet,arenaTeam:p.arena?.team,arenaBeam:p.arena?.beam,eggCarry:p.eggCarry,
   time:p.mode==='lava'?Math.max(0,Math.ceil((lavaLimit-now+p.started)/1000)):0,
-  hatch_rig:p.hatch_rig,egg_collection:p.egg_collection
+  hatch_rig:p.hatch_rig,egg_collection:p.egg_collection,
+  ...(isMine(p.mode)?{mineTool:p.mine_tool,lastPick:p.lastPick}: {})
 });
 
 async function sync(data,db,request,remote) {
@@ -128,15 +129,16 @@ async function sync(data,db,request,remote) {
   const equipRace=()=>{if(p.mode==='race') p.ride=[4,3,2,1].find(i=>(p.vehicles??0)&(1<<(i-1)))??0;};
   const restart=()=>{
     const mode=p.mode;
-    if(!['coast','house','mine','jump','lava','race','coins','explore','metro','egg'].includes(mode)) return;
+    if(!['coast','house','mine','deep','jump','lava','race','coins','explore','metro','egg'].includes(mode)) return;
     enter(p,mode,Math.max(now,p.started+1)+(mode==='race'?3000:0));
     equipRace();
   };
-  const switchWorld=async(mode,group=null,scopeChange=true)=>{
+  const switchWorld=async(mode,group=null,scopeChange=true,liftInstance)=>{
     const before=worldScope(room,p.mode,p.instance);
-    if(!profile) await refresh();
+    if(!profile||mode==='deep') await refresh();
+    if(mode==='deep'&&(liftInstance===undefined||!p.mine_deep||!p.mine_attuned)) return;
     enter(p,mode,mode==='race'?(group?.revision??now)+3000:Math.max(now,p.started+1));
-    p.instance=mode==='house'?'home-'+(group?.leader??account):group?.id??'';
+    p.instance=mode==='house'?'home-'+(group?.leader??account):liftInstance??group?.id??'';
     houseOwner=mode==='house'?(group?.leader??account):null;
     p.visitingFriend=null;
     equipRace();
@@ -147,6 +149,7 @@ async function sync(data,db,request,remote) {
   const joinFriend=async(target,location)=>{
     const before=worldScope(room,p.mode,p.instance);
     const friend=location.state;
+    if(friend.mode==='deep') return notice('심층 광산은 코인 노다지의 승강기로 들어갈 수 있어요.');
     await switchWorld(friend.mode,null,false);
     room=location.room;
     p.instance=friend.instance??'';
@@ -184,7 +187,7 @@ async function sync(data,db,request,remote) {
         }
       }
     }
-    if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)||!Number.isInteger(p.postcards)) await refresh();
+    if(!Number.isInteger(p.pickaxe)||!Number.isInteger(p.hatch_rig)||!Number.isInteger(p.mine_tool)||!Number.isInteger(p.postcards)) await refresh();
     if(Number.isSafeInteger(data.cursor)) p.cursor=Math.max(p.cursor,data.cursor);
     if(p.mode==='house'){
       if(p.instance==='home-'+account) houseOwner=account;
@@ -360,8 +363,8 @@ async function sync(data,db,request,remote) {
   if(p.castAt&&!fishingPier(p)) p.castAt=0;
   const instance=p.instance??'';
   const scope=worldScope(room,p.mode,instance);
-  if(p.mode==='mine'&&(p.mineScope!==scope||now-(p.mineStockAt??0)>850)){
-    writes.push(stockMine(query,scope,now));
+  if(isMine(p.mode)&&(p.mineScope!==scope||now-(p.mineStockAt??0)>850)){
+    writes.push(stockMine(query,scope,now,p.mode));
     p.mineScope=scope;
     p.mineStockAt=now;
   }
@@ -372,7 +375,7 @@ async function sync(data,db,request,remote) {
     query('SELECT seq,name,text,player_id,sent FROM messages WHERE room=? AND seq>? AND sent>? ORDER BY seq LIMIT 30',scope,p.cursor,now-60000),
     ...(p.mode==='hub'?[]:[query('SELECT first,second,started FROM orbit_high_fives WHERE scope=? AND started>? ORDER BY started',scope,now-2400)])
   ];
-  if(p.mode==='mine') reads.push(query('SELECT slot,tier,hp,cycle,ready FROM orbit_veins WHERE scope=? ORDER BY slot',scope));
+  if(isMine(p.mode)) reads.push(query('SELECT slot,tier,hp,cycle,ready FROM orbit_veins WHERE scope=? ORDER BY slot',scope));
   if(p.mode==='egg') reads.push(query('SELECT id,slot,x,z FROM orbit_egg_drops WHERE scope=? AND expires>? ORDER BY expires DESC LIMIT 10',scope,now));
   if(joining) {
     writes.push(query('DELETE FROM orbit_egg_drops WHERE expires<?',now));
@@ -396,7 +399,7 @@ async function sync(data,db,request,remote) {
     return {...publicPlayer(peer,now,other.updated),motionTrail:peer.motionTrail,
       moveVx:peer.moveVx,moveVz:peer.moveVz};
   });
-  players.unshift({...publicPlayer(p,now),serverTime:Date.now(),windRun:p.windRun??null,ownHouse:p.ownHouse,raceSplits:p.raceSplits??[],newRaceBest:!!p.newRaceBest,oreNodes:p.mode==='mine'?adventure?.results:undefined,eggDrops:p.mode==='egg'?adventure?.results:undefined,eggHatch:p.eggHatch,arena:p.arena,pickaxe:p.pickaxe,pickHit:p.pickHit,lastPick:p.lastPick});
+  players.unshift({...publicPlayer(p,now),serverTime:Date.now(),windRun:p.windRun??null,ownHouse:p.ownHouse,raceSplits:p.raceSplits??[],newRaceBest:!!p.newRaceBest,oreNodes:isMine(p.mode)?adventure?.results:undefined,eggDrops:p.mode==='egg'?adventure?.results:undefined,eggHatch:p.eggHatch,arena:p.arena,pickaxe:p.pickaxe,pickHit:p.pickHit,lastPick:p.lastPick});
   if(pairs?.results.length){
     const roster=new Map(players.filter(player=>player.mode===p.mode).map(player=>[player.id,player]));
     for(const pair of pairs.results){

@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import {readdir,readFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
+import worker from '../dist/server/index.js';
+import {attunePickCost,deepLift,deepOres,deepPickaxes,deepTiers,mineBench,mineLift,mineOres,mineSites,mineTiers,rollOreTier,spawn,step} from '../public/world.js';
+
+const sql=new DatabaseSync(':memory:');
+const statements=(text,args=[])=>({
+  bind:(...values)=>statements(text,values),
+  first:async()=>sql.prepare(text).get(...args),
+  all:async()=>({results:sql.prepare(text).all(...args)}),
+  run:async()=>({meta:{changes:sql.prepare(text).run(...args).changes}}),
+  execute(){
+    const stmt=sql.prepare(text);
+    return stmt.columns().length?{results:stmt.all(...args)}:{meta:{changes:stmt.run(...args).changes}};
+  }
+});
+const DB={prepare:statements,batch:async commands=>{
+  sql.exec('BEGIN');
+  try{
+    const result=commands.map(command=>command.execute());
+    sql.exec('COMMIT');
+    return result;
+  }catch(error){sql.exec('ROLLBACK');throw error;}
+}};
+for(const file of (await readdir(new URL('../drizzle',import.meta.url))).sort()){
+  if(file.startsWith('0015')) sql.exec("INSERT INTO profiles(id,name,coins,pickaxe) VALUES('legacy-test','Legacy',12345,8)");
+  sql.exec(await readFile(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+}
+assert.deepEqual({...sql.prepare("SELECT coins,pickaxe,mine_tool,mine_attuned,mine_deep FROM profiles WHERE id='legacy-test'").get()},
+  {coins:12345,pickaxe:8,mine_tool:8,mine_attuned:0,mine_deep:0});
+
+let now=1796286600000;
+Date.now=()=>now;
+async function api(path,body,cookie){
+  const res=await worker.fetch(new Request('https://local.test/api/'+path,{method:'POST',
+    headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)}),{DB});
+  assert.equal(res.status,200,await res.clone().text());
+  return res;
+}
+async function signUp(username){
+  const res=await api('account/signup',{username,password:'TestingMineFixture42'});
+  const player={cookie:res.headers.get('set-cookie').split(';')[0],batch:0};
+  await send(player);
+  return player;
+}
+async function send(player,event,value,advance=325){
+  now+=advance;
+  const res=await api('sync',{join:!player.id,id:player.id,samples:[],events:event?[[event,value]]:[],actionBatch:event?++player.batch:undefined},player.cookie);
+  const {events}=await res.json();
+  const get=key=>events.findLast(([kind])=>kind===key)?.[1];
+  player.id??=get('welcome').id;
+  player.state=get('state')[0];
+  player.others=get('state').slice(1);
+  return get;
+}
+const profile=player=>sql.prepare('SELECT p.* FROM profiles p JOIN presence s ON s.owner=p.id WHERE s.id=?').get(player.id);
+function position(player,[x,z]){
+  sql.prepare("UPDATE presence SET state=json_set(state,'$.x',?,'$.z',?,'$.y',0,'$.ground',json('true')) WHERE id=?").run(x,z,player.id);
+}
+function balance(player,coins){
+  sql.prepare('UPDATE profiles SET coins=? WHERE id=?').run(coins,profile(player).id);
+  sql.prepare("UPDATE presence SET state=json_set(state,'$.coins',?) WHERE id=?").run(coins,player.id);
+}
+const a=await signUp('mine_runner'),b=await signUp('mine_peer');
+await send(a,'travel','deep');
+assert.equal(a.state.mode,'hub');
+await send(a,'travel','mine');
+await send(b,'travel','mine');
+await send(a);
+assert(a.others.some(peer=>peer.id===b.id));
+assert.equal(a.state.oreNodes.length,mineOres.length);
+position(a,mineLift);
+await send(a,'mine-lift');
+assert.equal(a.state.mode,'mine');
+position(a,mineBench);
+balance(a,390000);
+await send(a,'pick-attune');
+assert.equal(profile(a).mine_attuned,0);
+for(let level=2;level<=7;level++){
+  await send(a,'pick-upgrade');
+  assert.equal(profile(a).pickaxe,level);
+}
+const coins=profile(a).coins;
+await send(a,'pick-attune');
+assert.equal(profile(a).pickaxe,7);
+assert.equal(profile(a).mine_tool,7);
+assert.equal(profile(a).coins,coins-attunePickCost);
+await send(a,'pick-attune');
+assert.equal(profile(a).coins,coins-attunePickCost);
+position(a,mineLift);
+await send(a,'mine-lift');
+assert.equal(a.state.mode,'deep');
+assert.equal(profile(a).mine_deep,1);
+assert.equal(profile(a).mine_tool,-1);
+assert.equal(a.state.oreNodes.length,deepOres.length);
+const secret=deepOres.length-1;
+const hidden=deepTiers.at(-1);
+const hp=()=>sql.prepare('SELECT hp FROM orbit_veins WHERE slot=? AND scope LIKE ?').get(secret,'%:deep').hp;
+assert.equal(hp(),100000);
+position(a,deepOres[secret]);
+await send(a,'mine-ore',secret);
+assert.equal(hp(),100000);
+await send(a,'pick-equip',-7);
+assert.equal(profile(a).mine_tool,-1);
+position(a,mineBench);
+for(let level=2;level<=deepPickaxes.length;level++){
+  await send(a,'pick-upgrade');
+  assert.equal(profile(a).mine_deep,level);
+}
+position(a,deepOres[secret]);
+await send(a,'pick-equip',0);
+await send(a,'mine-ore',secret);
+assert.equal(hp(),100000);
+await send(a,'pick-equip',-7);
+const before=profile(a).coins;
+for(let i=1;i<=99;i++){
+  await send(a,'mine-ore',secret);
+  assert.equal(hp(),100000-i*1000,i+' hits');
+  if(i===1){
+    await send(a,'mine-ore',secret,20);
+    assert.equal(hp(),99000);
+  }
+}
+assert.equal(profile(a).coins,before);
+await send(a,'mine-ore',secret);
+assert.equal(hp(),0);
+assert.equal(profile(a).coins,before+hidden.reward);
+await send(a,'mine-ore',secret);
+assert.equal(profile(a).coins,before+hidden.reward);
+position(a,deepLift);
+await send(a,'mine-lift');
+assert.equal(a.state.mode,'mine');
+assert.equal(profile(a).mine_tool,7);
+position(a,mineLift);
+await send(a,'mine-lift');
+assert.equal(a.state.mode,'deep');
+assert.equal(profile(a).mine_tool,-7);
+assert.equal(hp(),0);
+await send(a,null,null,1201000);
+assert.equal(hp(),100000);
+for(const mode of ['mine','deep']){
+  const layout=mineSites(mode);
+  assert(layout.length*5+1<=100);
+  const tiers=mineTiers(mode).filter(tier=>!tier.hidden);
+  const rolls=Array.from({length:1000},(_,i)=>rollOreTier((i+.5)/1000,mode));
+  tiers.forEach((tier,i)=>assert.equal(rolls.filter(value=>value===i).length,tier.weight));
+}
+const pose={};
+spawn(pose,'deep');
+Object.assign(pose,{x:-17,z:-20,ground:true,input:{x:0,z:-1,jump:false}});
+for(let i=0;i<300;i++) step(pose,.01,now);
+assert(pose.z>-23,'암벽을 걸어서 통과하면 안 됨');
+console.log('PASS 이전 계정 보존, 심층 입장 차단과 7단계 강화, 진화, 곡괭이 선택, 100회 타격, 250,000코인 단일 지급, 재생성, 광맥 확률, 심층 벽 충돌');

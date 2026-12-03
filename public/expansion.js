@@ -1,8 +1,8 @@
 import * as T from './three.js';
 import {coastShops,coastTownPeople} from './coast-buildings.js';
-import {townNPCs,canTalkTo,lighthouseAction,atLighthouseDeck,coastHouseDoor,mineDoor,houseExit,mineExit,mineOres,eggSites,eggNest,eggHatchlings,
+import {townNPCs,canTalkTo,lighthouseAction,atLighthouseDeck,coastHouseDoor,mineDoor,houseExit,mineExit,mineSites,mineLift,deepLift,isMine,mineTool,eggSites,eggNest,eggHatchlings,
   arenaWalls,arenaBots,arenaSize,coastStops,coastHeight,near,onCoastFoot,cafe,teleportCost,petCost,coastCrab,
-  oreTiers,pickaxes,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe,windCards,nearWindCard,windRoutes} from './world.js';
+  mineTiers,pickaxes,deepPickaxes,attunePickCost,mineBench,eggKinds,eggRigCost,pulseTools,games,wardrobe,windCards,nearWindCard,windRoutes} from './world.js';
 import {coastSights,mineScene,eggScene,bindNpcVoice} from './adventures-view.js';
 
 import {windPostScene} from './wind-post-view.js';
@@ -108,7 +108,7 @@ export function buildExpansion(stage,mode,box,sign){
     };
   }
   if(mode==='house') sign(stage,'솔라 만으로',0,2.48,8.7,'#fbe8c8',.68);
-  if(mode==='mine') return mineScene(stage,box,sign);
+  if(isMine(mode)) return mineScene(stage,box,sign,mode);
   if(mode==='egg') return eggScene(stage,box,sign);
   if(mode==='arena'){
     for(const [x,z,w,d,h] of arenaWalls){
@@ -210,7 +210,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
   };
   function render(){
     if(!dialog.open) return;
-    const labels={settings:'환경 설정',friend:'친구',friendCard:'친구 프로필',mineGear:'곡괭이 작업대',eggGear:'달빛 보육소',shop:'솔라 만 장비',pulse:'펄스 아레나',feedback:'플레이 후기',install:'설치하기'};
+    const labels={settings:'환경 설정',friend:'친구',friendCard:'친구 프로필',mineGear:'곡괭이 작업대',mineTool:'곡괭이 선택',eggGear:'달빛 보육소',shop:'솔라 만 장비',pulse:'펄스 아레나',feedback:'플레이 후기',install:'설치하기'};
     el('expansion-title').textContent=labels[view];
     if(view==='settings'){
       const size=document.createElement('input');
@@ -260,18 +260,44 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       content.replaceChildren(portrait,node('h3',name),node('p','@'+handle),
         node('p',game==='hub'?'허브에 접속 중':game?'플레이 중 · '+games[game].title:'오프라인'),join,
         button('친구 목록',()=>open('friend')));
+    }else if(view==='mineTool'){
+      el('expansion-title').textContent='곡괭이 선택';
+      const deep=world==='deep';
+      const owned=(deep?deepPickaxes:pickaxes).slice(0,deep?account.mine_deep:account.pickaxe??1);
+      const rows=owned.map((_,index)=>{
+        const id=(index+1)*(deep?-1:1),tool=mineTool(account,id);
+        const selected=account.mine_tool===id;
+        const select=button(tool.name+' · 타격 '+tool.damage+(selected?' · 장착 중':''),()=>{
+          socket.emit('pick-equip',id);dialog.close();
+        });
+        select.setAttribute('aria-pressed',String(selected));
+        return select;
+      });
+      content.replaceChildren(node('p','이 층에서 사용할 곡괭이를 한 개 고르세요.'),...rows,
+        button('장착 해제',()=>{socket.emit('pick-equip',0);dialog.close();}));
     }else if(view==='mineGear'){
-      const level=account.pickaxe??1, tool=pickaxes[level-1], next=pickaxes[level];
+      const deep=world==='deep',tools=deep?deepPickaxes:pickaxes;
+      const level=deep?account.mine_deep:account.pickaxe??1;
+      const tool=mineTool(account,level*(deep?-1:1))??tools[0],next=tools[level];
       const upgrade=button(next?'강화 · '+next.name+' · '+next.cost.toLocaleString('ko-KR')+'코인':'최고 단계',()=>socket.emit('pick-upgrade'));
       upgrade.disabled=!next||account.coins<next.cost;
       const rates=node('ul','');rates.className='ore-rates';
-      for(const tier of oreTiers){
-        const row=node('li',tier.name+' · HP '+tier.hp+' · '+tier.weight/10+'% · '+tier.level+'단계');
+      for(const tier of mineTiers(world).filter(tier=>!tier.hidden)){
+        const row=node('li',tier.name+' · HP '+tier.hp.toLocaleString('ko-KR')+' · '+tier.weight/10+'% · '+tier.level+'단계');
         row.style.setProperty('--ore-color','#'+tier.color.toString(16).padStart(6,'0'));
         rates.append(row);
       }
-      content.replaceChildren(node('p','보유 '+(account.coins??0).toLocaleString('ko-KR')+'코인'),node('p',level+'단계 '+tool.name+' · 타격 '+tool.damage),
-        upgrade,node('h3','깊은 광맥 출현률'),rates);
+      const items=[node('p','보유 '+(account.coins??0).toLocaleString('ko-KR')+'코인'),
+        node('p',level+'단계 '+tool.name+' · 타격 '+tool.damage),upgrade];
+      if(!deep){
+        if(account.mine_attuned) items.push(node('p','심층 승강기 개방 · 철길 끝에서 내려갈 수 있어요.'));
+        else{
+          const attune=button('알 수 없는 강화 · '+attunePickCost.toLocaleString('ko-KR')+'코인',()=>socket.emit('pick-attune'));
+          attune.disabled=level<7||account.coins<attunePickCost;
+          items.push(node('p','7단계 심연 곡괭이에서 특수 강화가 열려요. 강화해도 단계는 그대로예요.'),attune);
+        }
+      }
+      content.replaceChildren(...items,node('h3','일반 광맥 출현률'),rates);
     }else if(view==='eggGear'){
       const level=account.hatch_rig??1,cost=eggRigCost[level],found=countHatches(account.egg_collection);
       const upgrade=button(cost?'운반 장비 강화 · '+cost+'코인':'운반 장비 최고 단계',()=>socket.emit('hatch-upgrade'));
@@ -400,6 +426,8 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
   });
   eggDrop.onclick=()=>socket.emit('egg-drop');
   interaction.onclick=use;
+  const mineBar=el('mine-item-bar'),mineSlot=el('mine-item-slot');
+  mineSlot.onclick=()=>open('mineTool');
   let getAim;
   const shot=()=>{if(getAim&&player?.arena?.active) socket.emit('pulse-shot',getAim());};
   el('pulse-fire').onclick=shot;
@@ -426,14 +454,17 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       if(npc>=0) return ['town-talk',npc,townNPCs[npc].name+'와 대화'];
     }
     if(p.mode==='house'&&near(p,...houseExit,2)) return ['town-door',null,'솔라 만으로 나가기'];
-    if(p.mode==='mine'){
-      if(near(p,...mineExit,2.7)) return ['town-door',null,'솔라 만으로 나가기'];
-      const ore=p.oreNodes?.find(item=>item.hp&&near(p,...mineOres[item.slot],3));
+    if(isMine(p.mode)){
+      if(p.mode==='mine'&&near(p,...mineExit,2.7)) return ['town-door',null,'솔라 만으로 나가기'];
+      const lift=p.mode==='deep'?deepLift:mineLift;
+      if(near(p,...lift,3)) return ['mine-lift',null,p.mode==='deep'?'코인 노다지로 올라가기':account.mine_attuned?'심층 광산으로 내려가기':'잠긴 심층 승강기'];
+      if(near(p,...mineBench,3.2)) return ['dialog','mineGear','곡괭이 강화'];
+      const sites=mineSites(p.mode);
+      const ore=p.oreNodes?.find(item=>item.hp&&sites[item.slot]&&near(p,...sites[item.slot],3));
       if(ore){
-        const tier=oreTiers[ore.tier];
-        return ['mine-ore',ore.slot,tier.name+' · '+ore.hp+'/'+tier.hp+' HP'];
+        const tier=mineTiers(p.mode)[ore.tier];
+        return ['mine-ore',ore.slot,tier.name+' · '+ore.hp.toLocaleString('ko-KR')+' / '+tier.hp.toLocaleString('ko-KR')+' HP'];
       }
-      if(near(p,...mineBench,4)) return ['dialog','mineGear','곡괭이 강화'];
     }
     if(p.mode==='egg'&&!p.won&&!p.eggHatch){
       if(p.eggCarry>=0&&near(p,...eggNest,3)) return ['egg-action',null,'부화기에 넣기'];
@@ -456,12 +487,18 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       renderFriends();
     },
     notice(text){if(dialog.open) el('expansion-status').textContent=text;},
-    profile(next){account=next;if(['shop','mineGear','eggGear'].includes(view)) render();},
+    profile(next){account=next;if(['shop','mineGear','mineTool','eggGear'].includes(view)) render();},
     build(mode){world=mode;player=null;action=null;nearCafe=false;crabNearby=false;speech.hidden=true;voice.stop();
       if(mode==='arena') firstPerson();
     },
     update(p){
       player=p;
+      mineBar.hidden=!isMine(p.mode);
+      if(!mineBar.hidden){
+        const tool=mineTool(account,p.mineTool);
+        const label=tool?.name??'곡괭이 선택';
+        if(mineSlot.textContent!==label) mineSlot.textContent=label;
+      }
       action=findAction(p);
       interaction.hidden=!action;
       if(action&&interaction.textContent!==action[2]+' [E]') interaction.textContent=action[2]+' [E]';
@@ -484,6 +521,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       }
     },
     key(code){
+      if(isMine(world)&&code==='Digit1'){open('mineTool');return true;}
       if(code==='KeyE'&&action){use();return true;}
       if(world==='egg'&&code==='KeyG'&&!eggDrop.hidden){socket.emit('egg-drop');return true;}
       if(world==='arena'&&code==='KeyR'){socket.emit('pulse-reload');return true;}
@@ -509,7 +547,8 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
           p.eggCarry>=0?eggKinds[p.eggCarry].tier+' 알을 보육소로 옮기세요.':'순찰을 피해 알을 찾으세요.';
         return '구조 '+countHatches(p.mask)+'/'+eggKinds.length+' · '+status;
       }
-      if(p.mode==='mine') return (pickaxes[(p.pickaxe??1)-1]?.name??pickaxes[0].name)+' · 코인석을 캐고 작업대에서 강화하세요.';
+      if(isMine(p.mode)) return p.mode==='deep'?'심층 광맥 · 갈라진 암벽 너머에 빛이 새어나와요.':
+        '철길 끝에 심층 승강기가 있어요. 입장하려면 작업대에서 7단계 특수 강화가 필요해요.';
       if(p.mode==='coast'&&p.windRun){
         const next=windCards[p.windRun.next];
         const elapsed=Math.max(0,Math.floor(((p.serverTime??Date.now())-p.windRun.started)/1000));

@@ -2,6 +2,7 @@ export const games = {
   race:{title:'솔라 만 해안 레이스',color:0xffb155,spawn:[96,0,124]},
   house:{title:'오빗 하우스',color:0xe9ac83,spawn:[0,0,8]},
   metro:{title:'지하철 막차',color:0x6abfde,spawn:[0,0,127]},
+  deep:{title:'심층 광산',color:0x9f8bff,spawn:[0,0,29]},
   mine:{title:'코인 노다지',color:0xffbd63,spawn:[0,0,30]},
   egg:{title:'달빛 알 구조대',color:0xb4a0ff,spawn:[0,0,18]},
   arena:{title:'펄스 아레나',color:0x52ebe9,spawn:[0,0,20]},
@@ -188,11 +189,12 @@ function stepMovement(p,dt,now) {
     p.y=y;
     return null;
   }
-  if(p.mode==='arena'||p.mode==='egg'||p.mode==='mine'){
-    const w=p.mode==='mine'?23.8:p.mode==='egg'?21.9:19.5,d=p.mode==='mine'?37.2:p.mode==='egg'?26.8:23.2;
+  if(p.mode==='arena'||p.mode==='egg'||isMine(p.mode)){
+    const w=isMine(p.mode)?23.8:p.mode==='egg'?21.9:19.5,d=isMine(p.mode)?37.2:p.mode==='egg'?26.8:23.2;
+    const solids=p.mode==='deep'?deepMineWalls:p.mode==='arena'?arenaWalls:[];
     const x=Math.max(-w,Math.min(w,nextX)),z=Math.max(-d,Math.min(d,nextZ));
-    if(p.mode!=='arena'||!arenaWalls.some(rect=>entersProp(rect,p,x,p.z))) p.x=x;
-    if(p.mode!=='arena'||!arenaWalls.some(rect=>entersProp(rect,p,p.x,z))) p.z=z;
+    if(!solids.some(rect=>entersProp(rect,p,x,p.z))) p.x=x;
+    if(!solids.some(rect=>entersProp(rect,p,p.x,z))) p.z=z;
     stepOnGround(p,dt,0);
     return null;
   }
@@ -388,13 +390,22 @@ export const coastHouseDoor=[82,108];
 export const mineDoor=[83,135];
 export const houseExit=[0,9];
 export const mineExit=[0,33];
+export const mineLift=[0,-30];
+export const deepLift=[0,34];
+export const deepMineWalls=[[-12,-23,21,1.8,4.1],[-7,-28,3,8,3.9]];
+export const isMine=mode=>mode==='mine'||mode==='deep';
 export const teleportCost=750;
 export const petCost=160;
 export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[lighthouseSteps[0],lighthouseSteps[1]+2.8],[129,266],[cafe.x,cafe.z+6],[harborWalkX(2),2],[90,-246],[-248,-204]];
 export const mineOres=[
   [-6,25],[6,22],[-11,13],[12,10],[-17,5],[18,-2],[-9,-7],[9,-13],
-  [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35]
+  [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35],[-15,23],[15,20],[15,-33]
 ];
+export const deepOres=[
+  [-6,25],[6,22],[-12,15],[12,13],[-19,6],[18,3],[-10,-4],[10,-7],
+  [-18,-15],[17,-16],[4,-20],[12,-28],[17,-33],[1,-34],[-17,-33]
+];
+export const mineSites=mode=>mode==='deep'?deepOres:mineOres;
 export const eggNest=[0,18];
 export const eggHatchlings=['모래병아리','달빛오리','바람제비','산호갈매기','유리개구리','주홍쥐','태양공작','오로라 수달'];
 export const eggSites=[[-12,9],[12,5],[-8,-3],[11,-4],[-17,-11],[16,-15],[-10,-21],[9,-24]];
@@ -453,13 +464,16 @@ export const crabQuestLines=[
 ];
 export const scenicRoute=[0,9,8,1,7,10,6,11,5];
 export const oreTiers=[
-  {name:'소',weight:440,hp:12,reward:12,level:1,color:0xa8d9eb,scale:.62},
-  {name:'중',weight:270,hp:30,reward:27,level:1,color:0x8befcb,scale:.83},
-  {name:'대',weight:145,hp:66,reward:68,level:2,color:0x6dbeff,scale:1.06},
-  {name:'거대',weight:80,hp:126,reward:148,level:3,color:0xb5a0ff,scale:1.35},
-  {name:'초거대',weight:43,hp:240,reward:300,level:4,color:0xff9ac9,scale:1.74},
-  {name:'신성',weight:18,hp:430,reward:610,level:5,color:0xffd479,scale:2.05},
-  {name:'시크릿',weight:4,hp:780,reward:1450,level:7,color:0xf1ffff,scale:2.44}
+  {name:'소',weight:390,hp:12,reward:12,level:1,color:0xa8d9eb,scale:.62},
+  {name:'중',weight:245,hp:30,reward:27,level:1,color:0x8befcb,scale:.83},
+  {name:'대',weight:140,hp:66,reward:68,level:2,color:0x6dbeff,scale:1.06},
+  {name:'거대',weight:78,hp:126,reward:148,level:3,color:0xb5a0ff,scale:1.35},
+  {name:'초거대',weight:42,hp:240,reward:300,level:4,color:0xff9ac9,scale:1.74},
+  {name:'신성',weight:20,hp:430,reward:610,level:5,color:0xffd479,scale:2.05},
+  {name:'시크릿',weight:5,hp:780,reward:1450,level:7,color:0xf1ffff,scale:2.44},
+  {name:'성운',weight:50,hp:530,reward:735,level:6,color:0x9f81ed,scale:1.92},
+  {name:'월식',weight:22,hp:980,reward:1850,level:7,color:0x7e99d2,scale:2.27},
+  {name:'오로라 코어',weight:8,hp:1600,reward:2950,level:8,color:0x4fe0c6,scale:2.48}
 ];
 export const pickaxes=[
   {name:'기본 곡괭이',damage:12,cost:0}, {name:'청동 곡괭이',damage:21,cost:80},
@@ -467,14 +481,44 @@ export const pickaxes=[
   {name:'별빛 곡괭이',damage:97,cost:830}, {name:'용광 곡괭이',damage:147,cost:1500},
   {name:'심연 곡괭이',damage:236,cost:2750}, {name:'오로라 곡괭이',damage:350,cost:5400}
 ];
+export const deepTiers=[
+  {name:'블루 셰일',weight:260,hp:650,reward:610,level:1,color:0x4daac8,scale:1.31},
+  {name:'심층 자수정',weight:235,hp:1220,reward:1120,level:1,color:0xae64ee,scale:1.5},
+  {name:'흑요 결정',weight:190,hp:2400,reward:2150,level:2,color:0x8985de,scale:1.73},
+  {name:'잔광 오팔',weight:142,hp:3900,reward:3600,level:3,color:0x70e9bb,scale:1.91},
+  {name:'심핵 베릴',weight:100,hp:6200,reward:5800,level:4,color:0xf69162,scale:2.07},
+  {name:'중력 프리즘',weight:55,hp:9600,reward:9400,level:5,color:0xedb8ff,scale:2.28},
+  {name:'공허의 왕관',weight:18,hp:15000,reward:15500,level:6,color:0xf1ca77,scale:2.52},
+  {name:'무명의 심장',hp:100000,reward:250000,level:7,color:0xff7de3,scale:3.08,hidden:true}
+];
+export const deepPickaxes=[
+  {name:'심층 곡괭이',damage:280,cost:0,color:0x67d6ed},
+  {name:'흑요 곡괭이',damage:355,cost:4200,color:0xa08de5},
+  {name:'잔광 곡괭이',damage:440,cost:9000,color:0x78e1be},
+  {name:'심핵 곡괭이',damage:540,cost:16500,color:0xf99266},
+  {name:'중력 곡괭이',damage:660,cost:28000,color:0xd6a2fd},
+  {name:'공허 곡괭이',damage:810,cost:46000,color:0x89a0fb},
+  {name:'특이점 곡괭이',damage:1000,cost:74000,color:0xff8ae2}
+];
+export const attunePickCost=4200;
+export const attunedPickName='알 수 없는 심연의 시크릿 곡괭이';
 export const mineBench=[8,30];
-export function rollOreTier(roll){
+export function mineTool(profile,id=profile.mine_tool){
+  if(!Number.isInteger(id)||!id) return null;
+  if(id<0) return -id<=profile.mine_deep?deepPickaxes[-id-1]??null:null;
+  if(id>profile.pickaxe) return null;
+  const tool=pickaxes[id-1];
+  return id===7&&profile.mine_attuned&&!profile.mine_deep?{...tool,name:attunedPickName,color:0x9873f8}:tool??null;
+}
+export const mineTiers=mode=>mode==='deep'?deepTiers:oreTiers;
+export function rollOreTier(roll,mode='mine'){
+  const tiers=mineTiers(mode).filter(tier=>!tier.hidden);
   let bucket=Math.floor(roll*1000);
-  for(const [i,tier] of oreTiers.entries()){
+  for(const [i,tier] of tiers.entries()){
     bucket-=tier.weight;
     if(bucket<0) return i;
   }
-  return oreTiers.length-1;
+  return tiers.length-1;
 }
 export const eggKinds=[
   {shell:0xffdb9a,mark:0xe39557,scale:.70,weight:.93,hatch:1600,coin:9,tier:'일반'},

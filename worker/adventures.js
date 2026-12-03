@@ -1,11 +1,76 @@
-function stockMine(query,scope,now){
-  const values=mineOres.flatMap((_,slot)=>{
-    const tier=slot<2?slot:rollOreTier(Math.random());
-    return [scope,slot,tier,oreTiers[tier].hp,oreTiers[tier].reward];
+function stockMine(query,scope,now,mode){
+  const slots=mineSites(mode),tiers=mineTiers(mode);
+  const values=slots.flatMap((_,slot)=>{
+    const tier=mode==='deep'&&slot===slots.length-1?tiers.length-1:slot<2?(mode==='deep'?0:slot):rollOreTier(Math.random(),mode);
+    return [scope,slot,tier,tiers[tier].hp,tiers[tier].reward];
   });
-  return query(`INSERT INTO orbit_veins(scope,slot,tier,hp,reward) VALUES ${mineOres.map(()=>'(?,?,?,?,?)').join(',')}
+  return query(`INSERT INTO orbit_veins(scope,slot,tier,hp,reward) VALUES ${slots.map(()=>'(?,?,?,?,?)').join(',')}
     ON CONFLICT(scope,slot) DO UPDATE SET tier=excluded.tier,hp=excluded.hp,reward=excluded.reward,
     cycle=orbit_veins.cycle+1,ready=0,miner=NULL WHERE orbit_veins.hp=0 AND orbit_veins.ready<=?`,...values,now);
+}
+async function mineAction(event,value,{p,query,account,now,room,notice,refresh,switchWorld}){
+  const deep=p.mode==='deep';
+  const bench=near(p,...mineBench,4);
+  if(event==='mine-lift'&&p.ground){
+    if(deep&&near(p,...deepLift,3)){
+      if(p.mine_tool<0){
+        await query('UPDATE profiles SET mine_tool=pickaxe WHERE id=? AND mine_tool<0',account).run();
+        await refresh();
+      }
+      await switchWorld('mine',null,true,p.instance??'');
+      relocate(p,mineLift[0],0,mineLift[1]+4,now);
+    }else if(!deep&&near(p,...mineLift,3)){
+      await refresh();
+      if(p.pickaxe<7||!p.mine_attuned) return notice('7단계 심연 곡괭이를 작업대에서 알 수 없는 강화해야 해요.');
+      const first=await query('UPDATE profiles SET mine_deep=1,mine_tool=-1 WHERE id=? AND mine_deep=0',account).run();
+      if(!first.meta.changes&&p.mine_tool>0) await query('UPDATE profiles SET mine_tool=-mine_deep WHERE id=? AND mine_tool>0',account).run();
+      await switchWorld('deep',null,true,p.instance??'');
+      if(first.meta.changes) notice(attunedPickName+' → 심층 곡괭이로 진화!');
+    }
+    return;
+  }
+  if(event==='pick-equip'){
+    if(value!==0&&(!mineTool(p,value)||(deep?value>0:value<0))) return notice('아직 보유하지 않은 곡괭이예요.');
+    await query('UPDATE profiles SET mine_tool=? WHERE id=?',value,account).run();
+    await refresh();
+    return;
+  }
+  if(event==='pick-attune'&&bench&&!deep){
+    const result=await query('UPDATE profiles SET mine_attuned=1,mine_tool=7,coins=coins-? WHERE id=? AND pickaxe>=7 AND mine_attuned=0 AND coins>=?',
+      attunePickCost,account,attunePickCost).run();
+    await refresh();
+    return notice(result.meta.changes?attunedPickName+' · 단계 유지, 심층 입장 가능':'곡괭이 단계, 특수 강화 상태와 코인을 확인해 주세요.');
+  }
+  if(event==='pick-upgrade'&&bench){
+    const level=deep?p.mine_deep:p.pickaxe;
+    const next=(deep?deepPickaxes:pickaxes)[level];
+    if(deep&&!level) return;
+    if(!next) return notice('곡괭이를 최고 단계까지 강화했어요.');
+    const column=deep?'mine_deep':'pickaxe';
+    const result=await query(`UPDATE profiles SET ${column}=${column}+1,mine_tool=?,coins=coins-? WHERE id=? AND ${column}=? AND coins>=?`,
+      (level+1)*(deep?-1:1),next.cost,account,level,next.cost).run();
+    await refresh();
+    return notice(result.meta.changes?next.name+' 강화 및 장착 완료':'강화에 필요한 코인을 확인해 주세요.');
+  }
+  if(event!=='mine-ore'||!Number.isInteger(value)||!p.ground||now-(p.lastPick??0)<320) return;
+  const coords=mineSites(p.mode)[value];
+  if(!coords||!near(p,...coords,3.1)) return;
+  const tool=mineTool(p);
+  if(!tool) return notice('하단 아이템바에서 곡괭이를 장착해 주세요.');
+  const scope=worldScope(room,p.mode,p.instance);
+  const ore=await query('SELECT tier,hp,cycle,reward FROM orbit_veins WHERE scope=? AND slot=?',scope,value).first();
+  if(!ore?.hp) return;
+  const tier=mineTiers(p.mode)[ore.tier];
+  const level=deep?-p.mine_tool:p.mine_tool;
+  if(level<tier.level) return notice(tier.name+'에는 '+(deep?'심층 ':'')+tier.level+'단계 이상의 곡괭이가 필요해요.');
+  const damage=tool.damage;
+  const hit=await query(`UPDATE orbit_veins SET hp=MAX(0,hp-?),ready=CASE WHEN hp<=? THEN ? ELSE 0 END,miner=?
+    WHERE scope=? AND slot=? AND cycle=? AND hp>0 RETURNING hp`,
+    damage,damage,now+(tier.hidden?1200000:19000+ore.tier*2800),account,scope,value,ore.cycle).first();
+  if(!hit) return;
+  p.lastPick=now;
+  p.pickHit=value;
+  if(hit.hp===0){await refresh();notice(tier.name+' 채굴 · '+ore.reward.toLocaleString('ko-KR')+'코인');}
 }
 async function dropEgg(p,query,scope,now){
   if(p.eggCarry<0) return;
@@ -17,31 +82,7 @@ async function dropEgg(p,query,scope,now){
 async function adventureAction(event,value,ctx){
   const {p,query,account,now,room,notice,refresh}=ctx;
   const scope=worldScope(room,p.mode,p.instance);
-  if(event==='pick-upgrade'&&p.mode==='mine'&&near(p,...mineBench,4)){
-    const next=pickaxes[p.pickaxe];
-    if(!next) return notice('곡괭이를 최고 단계까지 강화했어요.');
-    const result=await query('UPDATE profiles SET pickaxe=pickaxe+1,coins=coins-? WHERE id=? AND pickaxe=? AND coins>=?',
-      next.cost,account,p.pickaxe,next.cost).run();
-    await refresh();
-    return notice(result.meta.changes?next.name+' 강화 완료':'강화에 필요한 코인을 확인해 주세요.');
-  }
-  if(event==='mine-ore'&&p.mode==='mine'&&Number.isInteger(value)&&p.ground&&now-(p.lastPick??0)>=320){
-    const coords=mineOres[value];
-    if(!coords||!near(p,...coords,3.1)) return;
-    const ore=await query('SELECT tier,hp,cycle FROM orbit_veins WHERE scope=? AND slot=?',scope,value).first();
-    if(!ore?.hp) return;
-    const tier=oreTiers[ore.tier];
-    if(p.pickaxe<tier.level) return notice(tier.name+' 광석에는 '+tier.level+'단계 이상의 곡괭이가 필요해요.');
-    const damage=pickaxes[p.pickaxe-1]?.damage??pickaxes[0].damage;
-    const hit=await query(`UPDATE orbit_veins SET hp=MAX(0,hp-?),ready=CASE WHEN hp<=? THEN ? ELSE 0 END,miner=?
-      WHERE scope=? AND slot=? AND cycle=? AND hp>0 RETURNING hp`,
-      damage,damage,now+19000+ore.tier*2800,account,scope,value,ore.cycle).first();
-    if(!hit) return;
-    p.lastPick=now;
-    p.pickHit=value;
-    if(hit.hp===0){await refresh();notice(tier.name+' 광석 채굴 · '+tier.reward+'코인');}
-    return;
-  }
+  if(isMine(p.mode)) return mineAction(event,value,ctx);
   if(p.mode!=='egg'||p.won||!p.ground) return;
   if(event==='hatch-upgrade'&&near(p,...eggNest,4)){
     const cost=eggRigCost[p.hatch_rig];

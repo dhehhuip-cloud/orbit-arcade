@@ -1,7 +1,7 @@
 import {coastMaterial} from './coast-materials.js';
 import {npcClips} from './npc-clips.js';
 import * as T from './three.js';
-import {coastHeight,coastCrab,mineOres,mineBench,oreTiers,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
+import {coastHeight,coastCrab,mineSites,mineBench,mineTiers,mineLift,deepLift,deepMineWalls,eggSites,eggKinds,eggNest,eggWatchers,eggWatcherPosition} from './world.js';
 const add=(parent,obj,x,y,z)=>{obj.position.set(x,y,z);parent.add(obj);return obj;};
 const group=(parent,x=0,y=0,z=0)=>add(parent,new T.Group(),x,y,z);
 const solid=(geometry,color,glow=0)=>new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.66,emissive:glow,emissiveIntensity:.45}));
@@ -82,7 +82,7 @@ export function coastSights(stage,box,sign){
   };
 }
 
-function mineTunnel(){
+function mineTunnel(deep){
   const vertices=[],colors=[],triangles=[];
   const length=50,ring=28,width=ring+1;
   const stone=new T.Color();
@@ -94,7 +94,7 @@ function mineTunnel(){
       const x=Math.cos(angle)*(24.7+wave);
       const y=Math.sin(angle)*(9.5+2.8*wave)-.24;
       vertices.push(x,y,z);
-      stone.setHex(cell%5===0?0x665652:0x51484a).multiplyScalar(1.02+wave*.42);
+      stone.setHex(deep?(cell%5===0?0x443c65:0x262b49):(cell%5===0?0x665652:0x51484a)).multiplyScalar(1.02+wave*.42);
       colors.push(stone.r,stone.g,stone.b);
       if(row&&cell){
         const i=row*width+cell;
@@ -110,16 +110,18 @@ function mineTunnel(){
   return new T.Mesh(cave,coastMaterial('stone',{vertexColors:true,side:T.DoubleSide,roughness:.95}));
 }
 
-export function mineScene(stage,box,sign){
-  stage.add(mineTunnel());
-  const bed=new T.Mesh(new T.PlaneGeometry(50,78),coastMaterial('gravel',{color:0x625146,roughness:.97}));
+export function mineScene(stage,box,sign,mode){
+  const deep=mode==='deep';
+  const tiers=mineTiers(mode);
+  stage.add(mineTunnel(deep));
+  const bed=new T.Mesh(new T.PlaneGeometry(50,78),coastMaterial('gravel',{color:deep?0x37435e:0x625146,roughness:.97}));
   bed.rotateX(-Math.PI/2);
   bed.position.y=-.018;
   stage.add(bed);
   for(const z of [-38.4,38.4]){
     const face=box(stage,0,4.3,z,49,9.3,.37,0x504441);
     face.material.dispose();
-    face.material=coastMaterial('stone',{color:0x504441,roughness:.96});
+    face.material=coastMaterial('stone',{color:deep?0x333a59:0x504441,roughness:.96});
   }
   const timbers=[],sleepers=[],debris=[];
   for(let i=0;i<34;i++){
@@ -147,17 +149,43 @@ export function mineScene(stage,box,sign){
     box(stage,x,.063,0,.17,.036,74,0x534d45);
   }
   const lamps=[-28,-7,15,30].map(z=>{
-    const lamp=new T.PointLight(0xffbe80,28,15,2);
+    const lamp=new T.PointLight(deep?0x9eb5ff:0xffbe80,28,15,2);
     lamp.position.set(.29,3.78,z);
     stage.add(lamp);
     return lamp;
   });
   box(stage,mineBench[0],.55,mineBench[1],3.2,1.1,1.45,0x997357);
   box(stage,mineBench[0],1.13,mineBench[1],3.3,.19,1.52,0xd8a775);
-  sign(stage,'곡괭이 작업대',mineBench[0],2.7,mineBench[1],'#ffeacc',.74);
-  sign(stage,'솔라 만으로',0,2.85,35.8,'#fff2d4',.67);
-  sign(stage,'심층 광맥',0,3.6,-33,'#d7bcff',.77);
-  const models=mineOres.map(([x,z])=>{
+  if(!deep) sign(stage,'곡괭이 작업대',mineBench[0],2.7,mineBench[1],'#ffeacc',.74);
+  if(!deep) sign(stage,'솔라 만으로',0,2.85,35.8,'#fff2d4',.67);
+  const [liftX,liftZ]=deep?deepLift:mineLift;
+  const lift=group(stage,liftX,0,liftZ);
+  box(lift,0,.045,0,4.5,.09,3.45,0x3f4055);
+  for(const side of [-1,1]){
+    box(lift,side*2.03,1.67,.33,.24,3.36,.23,0x606782);
+    box(lift,side*2.03,3.18,.34,.14,.20,.24,0x9b80c9);
+  }
+  box(lift,0,3.37,.34,4.32,.28,.33,0x4d466d);
+  sign(lift,deep?'코인 노다지로':'심층 승강기',0,3.78,.31,'#d7bcff',.8);
+  if(deep){
+    for(const [x,z,w,d,h] of deepMineWalls){
+      const barrier=box(stage,x,h/2,z,w,h,d,0x3b3958);
+      barrier.material.dispose();
+      barrier.material=coastMaterial('stone',{color:0x44415d,roughness:.97});
+    }
+    const seeds=[];
+    for(let i=0;i<56;i++){
+      const z=-35+i*1.28,x=(i%2?1:-1)*(20.7+1.5*Math.sin(i*2.1));
+      seeds.push([x,.24+i%3*.19,z,.18,.85+i%5*.22,.26,i%3?0x3a90ac:0x9a75ce,i*.81]);
+    }
+    const veins=batch(stage,new T.OctahedronGeometry(1),seeds);
+    veins.material.emissive.setHex(0x335495);
+    veins.material.emissiveIntensity=.27;
+    const hiddenLight=new T.PointLight(0xda68c5,15,6.4,2);
+    hiddenLight.position.set(-17,2.1,-33);stage.add(hiddenLight);
+    sign(stage,'심층 정련대',8,2.7,30,'#b7d9ff',.80);
+  }
+  const models=mineSites(mode).map(([x,z])=>{
     const root=group(stage,x,0,z),colors=[];
     const rock=add(root,solid(new T.IcosahedronGeometry(1,1),0x645360),0,.08,0);
     rock.scale.set(1.33,.47,1.2);
@@ -173,9 +201,11 @@ export function mineScene(stage,box,sign){
     for(const lamp of lamps) lamp.intensity=31*(1-T.MathUtils.smoothstep(Math.abs(p.z-lamp.position.z),18,36));
     for(const ore of p.oreNodes??[]){
       const model=models[ore.slot];
+      if(!model) continue;
       model.gem.visible=ore.hp>0;
       if(model.tier!==ore.tier){
-        const tier=oreTiers[ore.tier];
+        const tier=tiers[ore.tier];
+        if(!tier) continue;
         model.gem.scale.setScalar(tier.scale);
         for(const mat of model.colors){mat.color.setHex(tier.color);mat.emissive.setHex(tier.color);mat.emissiveIntensity=.06+.07*ore.tier;}
         model.tier=ore.tier;

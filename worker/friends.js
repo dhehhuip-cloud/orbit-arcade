@@ -19,7 +19,7 @@ async function friendLocation(query,friend,now){
   if(!row) return null;
   const state=JSON.parse(row.state);
   if(!games[state.mode]) return null;
-  return {room:row.room,state,joinable:state.mode!=='arena'||state.arena?.kind==='players'};
+  return {room:row.room,state,joinable:state.mode!=='deep'&&(state.mode!=='arena'||state.arena?.kind==='players')};
 }
 async function handleFriends(event,value,ctx){
   if(!['find-friend','friend-request','friend-answer','friends','friend-profile','friend-join'].includes(event)) return;
@@ -73,6 +73,7 @@ async function handleFriends(event,value,ctx){
   if(event==='friend-profile') return events.push(['friend-profile',{
     handle:target.handle,name:target.name,color:target.color,game:location?.state.mode??null,joinable:!!location?.joinable
   }]);
+  if(location?.state.mode==='deep') return notice('심층 광산에는 코인 노다지 승강기로 들어갈 수 있어요.');
   if(!location?.joinable) return notice(location?'친구가 혼자 봇 훈련 중이에요.':'친구가 오프라인이에요.');
   await joinFriend(target,location);
   events.push(['friend-joined',target.handle]);

@@ -182,7 +182,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode,g
         if(party.leader){
           const chooser=document.createElement('select');
           chooser.setAttribute('aria-label','함께 갈 게임');
-          for(const [key,game] of Object.entries(games)) chooser.add(new Option(game.title,key));
+          for(const [key,game] of Object.entries(games)) if(key!=='deep') chooser.add(new Option(game.title,key));
           chooser.value=el('party-destination')?.value??player?.mode??'coast';
           chooser.id='party-destination';
           rows.push(section('같이 이동',chooser,button('파티와 입장',()=>{

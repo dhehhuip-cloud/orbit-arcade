@@ -375,3 +375,9 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
 #extras-content .wind-route{margin:.65rem 0;padding:.6rem .8rem;border:1px solid #54647f;border-radius:8px}
 #extras-content .wind-route summary{cursor:pointer;color:#ffe4af;padding:.3rem 0}
 #extras-content .wind-route p{margin:.45rem 0}
+
+#mine-item-bar{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);z-index:3}
+#mine-item-slot{min-height:39px;padding:.42rem .73rem;color:#e4eaff;border:1px solid #9a8dcc;background:#18203cde;touch-action:manipulation;user-select:none;-webkit-touch-callout:none}
+#mine-item-slot::before{content:"1";display:inline-grid;place-items:center;width:1.25rem;height:1.25rem;margin-right:.45rem;border-radius:4px;background:#342b59;color:#f4e0a7}
+.world.photo-mode #mine-item-bar{display:none}
+@media(pointer:coarse) and (orientation:landscape){#mine-item-bar{bottom:calc(60px + env(safe-area-inset-bottom))}}
