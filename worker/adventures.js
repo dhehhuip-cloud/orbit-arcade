@@ -1,12 +1,15 @@
 function stockMine(query,scope,now,mode){
   const slots=mineSites(mode),tiers=mineTiers(mode);
-  const values=slots.flatMap((_,slot)=>{
-    const tier=mode==='deep'&&slot===slots.length-1?tiers.length-1:slot<2?(mode==='deep'?0:slot):rollOreTier(Math.random(),mode);
-    return [scope,slot,tier,tiers[tier].hp,tiers[tier].reward];
+  const values=slots.map((_,slot)=>{
+    const tier=mode==='deep'&&slot===deepHiddenSlot?tiers.findIndex(entry=>entry.hidden):slot<2?(mode==='deep'?0:slot):rollOreTier(Math.random(),mode);
+    return [slot,tier,tiers[tier].hp,tiers[tier].reward];
   });
-  return query(`INSERT INTO orbit_veins(scope,slot,tier,hp,reward) VALUES ${slots.map(()=>'(?,?,?,?,?)').join(',')}
+  // Send one compact batch parameter so larger galleries fit the per-query binding limit.
+  return query(`INSERT INTO orbit_veins(scope,slot,tier,hp,reward)
+    SELECT ?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]'),json_extract(value,'$[3]')
+    FROM json_each(?) WHERE 1
     ON CONFLICT(scope,slot) DO UPDATE SET tier=excluded.tier,hp=excluded.hp,reward=excluded.reward,
-    cycle=orbit_veins.cycle+1,ready=0,miner=NULL WHERE orbit_veins.hp=0 AND orbit_veins.ready<=?`,...values,now);
+    cycle=orbit_veins.cycle+1,ready=0,miner=NULL WHERE orbit_veins.hp=0 AND orbit_veins.ready<=?`,scope,JSON.stringify(values),now);
 }
 async function mineAction(event,value,{p,query,account,now,room,notice,refresh,switchWorld}){
   const deep=p.mode==='deep';
@@ -37,7 +40,7 @@ async function mineAction(event,value,{p,query,account,now,room,notice,refresh,s
   }
   if(event==='pick-attune'&&bench&&!deep){
     const result=await query('UPDATE profiles SET mine_attuned=1,mine_tool=7,coins=coins-? WHERE id=? AND pickaxe>=7 AND mine_attuned=0 AND coins>=?',
-      attunePickCost,account,attunePickCost).run();
+      coinCost(p,attunePickCost),account,coinCost(p,attunePickCost)).run();
     await refresh();
     return notice(result.meta.changes?attunedPickName+' · 단계 유지, 심층 입장 가능':'곡괭이 단계, 특수 강화 상태와 코인을 확인해 주세요.');
   }
@@ -48,7 +51,7 @@ async function mineAction(event,value,{p,query,account,now,room,notice,refresh,s
     if(!next) return notice('곡괭이를 최고 단계까지 강화했어요.');
     const column=deep?'mine_deep':'pickaxe';
     const result=await query(`UPDATE profiles SET ${column}=${column}+1,mine_tool=?,coins=coins-? WHERE id=? AND ${column}=? AND coins>=?`,
-      (level+1)*(deep?-1:1),next.cost,account,level,next.cost).run();
+      (level+1)*(deep?-1:1),coinCost(p,next.cost),account,level,coinCost(p,next.cost)).run();
     await refresh();
     return notice(result.meta.changes?next.name+' 강화 및 장착 완료':'강화에 필요한 코인을 확인해 주세요.');
   }
@@ -88,7 +91,7 @@ async function adventureAction(event,value,ctx){
     const cost=eggRigCost[p.hatch_rig];
     if(!cost) return notice('운반 도구가 이미 최고 단계예요.');
     const bought=await query('UPDATE profiles SET hatch_rig=hatch_rig+1,coins=coins-? WHERE id=? AND hatch_rig=? AND coins>=?',
-      cost,account,p.hatch_rig,cost).run();
+      coinCost(p,cost),account,p.hatch_rig,coinCost(p,cost)).run();
     await refresh();
     return notice(bought.meta.changes?'운반 장비를 강화했어요.':'코인이 부족하거나 이미 강화됐어요.');
   }

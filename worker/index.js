@@ -4,7 +4,8 @@ const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toSt
 const secretFormat=/^[a-f0-9]{64}$/;
 const sessionFormat=/^[a-f0-9-]{36}$/;
 const playerFields='name,wins,coins,color,owned,vehicles,fish,house,tour,discoveries,clears,drinks,race_best,race_splits,friend_code,pet,teleporter,story,town_goods,egg_collection,pickaxe,egg_haul,hatch_rig,postcards,wind_badges,wind_bests,mine_attuned,mine_deep,mine_tool';
-const profileView=p=>Object.fromEntries(playerFields.split(',').map(key=>[key,p[key]]));
+const profileView=p=>({...Object.fromEntries(playerFields.split(',').map(key=>[key,p[key]])),opAllowed:!!p.opAllowed,opCoins:!!p.opCoins});
+const coinCost=(p,cost)=>p.opCoins?0:cost;
 const idle={x:0,z:0,jump:false};
 const peerGrace=10000;
 const roundMotion=value=>Math.round(value*1000)/1000;
@@ -29,10 +30,10 @@ const publicPlayer=(p,now,sampledAt=now)=>({
   pet:p.pet,arenaTeam:p.arena?.team,arenaBeam:p.arena?.beam,eggCarry:p.eggCarry,
   time:p.mode==='lava'?Math.max(0,Math.ceil((lavaLimit-now+p.started)/1000)):0,
   hatch_rig:p.hatch_rig,egg_collection:p.egg_collection,
-  ...(isMine(p.mode)?{mineTool:p.mine_tool,lastPick:p.lastPick}: {})
+  ...(isMine(p.mode)?{mineTool:p.mine_tool,mineLook:p.mine_tool===7&&p.mine_attuned&&!p.mine_deep?9:p.mine_tool,lastPick:p.lastPick}: {})
 });
 
-async function sync(data,db,request,remote) {
+async function sync(data,db,request,remote,opAccounts) {
   const now=Date.now();
   const query=(sql,...args)=>db.prepare(sql).bind(...args);
   const joining=data.join===true;
@@ -42,20 +43,22 @@ async function sync(data,db,request,remote) {
   const session=requestSession(request,remote);
   if(!session) return signInRequired();
   const sessionDigest=await digest(session);
-  let row,party,account;
+  let row,party,account,handle;
   if(joining){
     const signed=await query(accountSessionQuery,sessionDigest).first();
     if(!signed) return signInRequired();
     account=signed.profile_id;
+    handle=signed.username;
     party=await activeParty(query,account);
   }else{
     row=await query(`
       WITH session AS (${accountSessionQuery})
-      SELECT s.room,s.state,s.updated,s.owner,
+      SELECT s.room,s.state,s.updated,s.owner,i.username,current_profile.coins AS current_coins,
         party.id AS party_id,party.leader,party.mode AS party_mode,party.revision,party.arena_size,
         house.id AS house_owner,house.house AS house_decor,
         driver.room AS driver_room,driver.state AS driver_state
       FROM session i JOIN presence s ON s.id=? AND s.owner=i.profile_id
+      JOIN profiles current_profile ON current_profile.id=s.owner
       LEFT JOIN orbit_party_members member ON member.account=s.owner
       LEFT JOIN orbit_parties party ON party.id=member.party
       LEFT JOIN profiles house ON json_extract(s.state,'$.mode')='house'
@@ -71,8 +74,10 @@ async function sync(data,db,request,remote) {
       return json({rejoin:true},409);
     }
     account=row.owner;
+    handle=row.username;
     party=row.party_id?{id:row.party_id,leader:row.leader,mode:row.party_mode,revision:row.revision,arena_size:row.arena_size}:null;
   }
+  const opAllowed=typeof opAccounts==='string'&&opAccounts.split(',').some(value=>value.trim().toLowerCase()===handle);
   const fetchProfile=()=>query('SELECT '+playerFields+' FROM profiles WHERE id=?',account).first();
   let room=row?.room||wideRoom;
   const events=[];
@@ -163,16 +168,22 @@ async function sync(data,db,request,remote) {
   };
   if(joining) {
     profile=await fetchProfile();
-    p={id,lastChat:0,partyRevision:party?.revision??0,...profile};
+    p={id,lastChat:0,partyRevision:party?.revision??0,...profile,opAllowed,opCoins:false};
     enter(p,'hub',now);
     if(typeof data.previous==='string'&&sessionFormat.test(data.previous)) {
       writes.push(query('DELETE FROM presence WHERE id=? AND owner=?',data.previous,account));
     }
-    events.push(['welcome',{id,room,signedIn:true}],['profile',profile]);
+    events.push(['welcome',{id,room,signedIn:true}],['profile',profileView(p)]);
     const latest=await query('SELECT COALESCE(MAX(seq),0) AS seq FROM messages WHERE room=?',room+':hub').first();
     p.cursor=latest.seq;
   } else {
     p=JSON.parse(row.state);
+    if(p.opAllowed!==opAllowed||p.coins!==row.current_coins){
+      p.opAllowed=opAllowed;
+      p.opCoins=opAllowed&&p.opCoins===true;
+      await refresh();
+    }
+    p.opCoins=opAllowed&&p.opCoins===true;
     if(p.mode==='coast'){
       if(p.secretArea===1||p.y>18&&p.y<30&&near(p,lighthouse.x,lighthouse.z,6)){
         p.secretArea=0;
@@ -272,6 +283,11 @@ async function sync(data,db,request,remote) {
     const replyStart=events.length;
     if(repeat&&actionBatch===p.actionAck) events.push(...(p.actionReplies??[]));
     for(const [event,value] of actions) {
+      if(event==='op-coins'&&opAllowed&&typeof value==='boolean'){
+        p.opCoins=value;
+        await refresh();
+        notice(value?'OP 모드 켜짐 · 운영 코인 사용':'OP 모드 꺼짐 · 내 코인 사용');
+      }
       if(event==='travel'&&modes.includes(value)) await switchWorld(value);
       if(event==='retry') restart();
       if(event==='arena-enter'&&Array.isArray(value)){
@@ -315,6 +331,8 @@ async function sync(data,db,request,remote) {
       await townAction(event,value,context);
       await adventureAction(event,value,{...context,room});
       await handleFriends(event,value,{...context,db,signed:true,joinFriend});
+      if(event==='coin-transfer') await transferFriendCoins(value,context);
+      if(event==='op-grant') await grantOperatorCoins(value,context);
       if(typeof event==='string'&&event.startsWith('pulse-')) await pulseAction(event,value,context);
       await experienceAction(event,value,context);
       if(completion) await recordCompletion();
@@ -322,7 +340,7 @@ async function sync(data,db,request,remote) {
       if(event==='rank') events.push(['rank',(await query('SELECT name,wins,coins FROM profiles WHERE wins>0 ORDER BY wins DESC,coins DESC LIMIT 10').all()).results]);
       if(event==='color'&&p.mode==='hub'&&Number.isInteger(value)&&wardrobe[value]) {
         const item=wardrobe[value];
-        await query('UPDATE profiles SET coins=coins-CASE WHEN (owned & ?)=0 THEN ? ELSE 0 END, owned=owned | ?, color=? WHERE id=? AND ((owned & ?)<>0 OR coins>=?)',1<<value,item.cost,1<<value,value,account,1<<value,item.cost).run();
+        await query('UPDATE profiles SET coins=coins-CASE WHEN (owned & ?)=0 THEN ? ELSE 0 END, owned=owned | ?, color=? WHERE id=? AND ((owned & ?)<>0 OR coins>=?)',1<<value,coinCost(p,item.cost),1<<value,value,account,1<<value,coinCost(p,item.cost)).run();
         Object.assign(p,await fetchProfile());
         if(p.color!==value) events.push(['notice','코인이 부족해요.']);
         profile=p;
@@ -416,7 +434,7 @@ async function sync(data,db,request,remote) {
   return Response.json({events,actionAck:p.actionAck??0,workerMs:Date.now()-now},{headers:{'Cache-Control':'no-store'}});
 }
 
-async function apiRequest(request,{DB:db,ORBIT_PAGES_ORIGIN:pagesOrigin},url){
+async function apiRequest(request,{DB:db,ORBIT_OP_ACCOUNTS,ORBIT_PAGES_ORIGIN:pagesOrigin},url){
   const origin=request.headers.get('Origin');
   const pages=!!pagesOrigin&&origin===pagesOrigin&&origin!==url.origin;
   if(origin&&origin!==url.origin&&!pages) return json({error:'요청 주소를 확인해 주세요.'},403);
@@ -432,7 +450,7 @@ async function apiRequest(request,{DB:db,ORBIT_PAGES_ORIGIN:pagesOrigin},url){
   }else if(request.method!==allowed) response=json({error:'지원하지 않는 요청이에요.'},405);
   else if(path==='/api/sync'){
     const data=await readJson(request,24576);
-    response=data&&typeof data==='object'?await sync(data,db,request,pages):json({},400);
+    response=data&&typeof data==='object'?await sync(data,db,request,pages,ORBIT_OP_ACCOUNTS):json({},400);
   }else response=await accountRequest(request,db,path.slice('/api/account/'.length),pages);
   response.headers.append('Vary','Origin');
   if(pages) response.headers.set('Access-Control-Allow-Origin',pagesOrigin);

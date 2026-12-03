@@ -77,7 +77,7 @@ async function experienceAction(event,value,ctx){
     if(p.secretArea||p.passenger||p.sitting) return notice('내린 상태에서 탈것을 선택하세요.');
     const item=vehicles[value],bit=1<<value;
     const result=await query(`UPDATE profiles SET coins=coins-?,vehicles=vehicles|?
-      WHERE id=? AND (vehicles & ?)=0 AND coins>=?`,item.price,bit,account,bit,item.price).run();
+      WHERE id=? AND (vehicles & ?)=0 AND coins>=?`,coinCost(p,item.price),bit,account,bit,coinCost(p,item.price)).run();
     if(result.meta.changes) notice(item.name+' 구매 완료');
     const data=await refresh();
     if(!(data.vehicles&bit)) return notice('코인이 부족해요.');

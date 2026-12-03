@@ -29,7 +29,7 @@ async function townAction(event,value,ctx){
   if(event==='pet'||event==='teleporter'){
     if(p.mode!=='hub'&&p.mode!=='coast'&&p.mode!=='house') return;
     const field=event==='pet'?'pet':'teleporter';
-    const cost=event==='pet'?petCost:teleportCost;
+    const cost=coinCost(p,event==='pet'?petCost:teleportCost);
     const bought=await query(`UPDATE profiles SET coins=coins-?,${field}=1 WHERE id=? AND ${field}=0 AND coins>=?`,cost,account,cost).run();
     const profile=await refresh();
     if(bought.meta.changes) notice(event==='pet'?'말티푸가 새 가족이 됐어요!':'텔레포터를 구입했어요.');

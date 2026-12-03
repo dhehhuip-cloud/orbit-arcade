@@ -147,7 +147,7 @@ export function bindExperiences(socket,{releasePointer,clearControls,photoMode,g
           sendOrder();
           render();
         });
-        option.disabled=!!order||!player||!(shop?atShopCounter(player,shop):atCafeCounter(player))||(account.coins??0)<drink.price;
+        option.disabled=!!order||!player||!(shop?atShopCounter(player,shop):atCafeCounter(player))||(!account.opCoins&&(account.coins??0)<drink.price);
         const row=document.createElement('div');
         row.className='extras-row';
         row.append(text(drink.name),option);

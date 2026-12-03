@@ -78,3 +78,43 @@ async function handleFriends(event,value,ctx){
   await joinFriend(target,location);
   events.push(['friend-joined',target.handle]);
 }
+
+async function transferFriendCoins(value,{p,account,query,now,events,notice,refresh}){
+  if(!Array.isArray(value)||!validHandle(value[0])) return;
+  const [handle,amount,receipt]=value;
+  const ceiling=1000000000000;
+  if(!Number.isSafeInteger(amount)||amount<1||amount>ceiling||typeof receipt!=='string'||!sessionFormat.test(receipt)){
+    return notice('1코인 이상 정확한 정수를 입력해 주세요.');
+  }
+  const target=await query('SELECT profile_id AS id,username FROM orbit_accounts WHERE username=? AND profile_id<>?',
+    friendHandle(handle),account).first();
+  const result=target&&await query(`INSERT OR IGNORE INTO orbit_coin_transfers(sender,receipt,receiver,amount,treasury,created)
+    SELECT a.id,?,b.id,?,?,? FROM profiles a,profiles b
+    WHERE a.id=? AND b.id=? AND (a.coins>=? OR ?=1) AND b.coins<=?
+      AND EXISTS(SELECT 1 FROM friends f JOIN friends g ON g.owner=f.friend AND g.friend=f.owner WHERE f.owner=a.id AND f.friend=b.id)`,
+    receipt,amount,Number(p.opCoins),now,account,target.id,amount,Number(p.opCoins),ceiling-amount).run();
+  const existing=target&&await query('SELECT 1 FROM orbit_coin_transfers WHERE sender=? AND receipt=? AND receiver=? AND amount=?',
+    account,receipt,target.id,amount).first();
+  const ok=!!(result?.meta.changes||existing);
+  if(ok) await refresh();
+  events.push(['coin-transfer',{receipt,ok}]);
+  notice(ok?'@'+target.username+' 님에게 '+amount.toLocaleString('ko-KR')+'코인을 보냈어요.':
+    '이체할 수 없어요. 서로 친구인지, 보낼 잔액이 충분한지 확인해 주세요.');
+}
+
+async function grantOperatorCoins(value,{p,account,query,now,events,notice,refresh}){
+  if(!p.opAllowed||!Array.isArray(value)) return;
+  const [amount,receipt]=value;
+  const ceiling=1000000000000;
+  if(!Number.isSafeInteger(amount)||amount<1||amount>ceiling||typeof receipt!=='string'||!sessionFormat.test(receipt)){
+    return notice('1코인 이상 정확한 정수를 입력해 주세요.');
+  }
+  const result=await query(`INSERT OR IGNORE INTO orbit_coin_transfers(sender,receipt,receiver,amount,treasury,created)
+    SELECT id,?,id,?,1,? FROM profiles WHERE id=? AND coins<=?`,receipt,amount,now,account,ceiling-amount).run();
+  const existing=await query('SELECT 1 FROM orbit_coin_transfers WHERE sender=? AND receipt=? AND receiver=? AND amount=? AND treasury=1',
+    account,receipt,account,amount).first();
+  const ok=!!(result.meta.changes||existing);
+  if(ok) await refresh();
+  events.push(['coin-transfer',{receipt,ok}]);
+  notice(ok?amount.toLocaleString('ko-KR')+'코인을 내 잔액에 지급했어요.':'잔액에 더 담을 수 없어요.');
+}

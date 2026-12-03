@@ -191,7 +191,7 @@ function friendPortrait(person,action){
   return portrait;
 }
 
-export function bindExpansion(socket,{clearControls,releasePointer,applySettings,firstPerson,friendList,friendJoined,showConversation}){
+export function bindExpansion(socket,{clearControls,releasePointer,applySettings,firstPerson,friendList,friendJoined,showConversation,startMineSwing}){
   const dialog=el('expansion-dialog'),content=el('expansion-content');
   const interaction=el('expansion-interact'),legends=el('arena-controls');
   const speech=el('town-speech');
@@ -208,9 +208,44 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
     quality:localStorage.getItem('orbit-graphics')||'auto',
     classical:localStorage.getItem('orbit-cafe-music')!=='off'
   };
+  let pendingCoin;
+  function coinForm(event,receiver){
+    const form=document.createElement('form');
+    form.className='coin-form';
+    const amount=document.createElement('input');
+    Object.assign(amount,{type:'text',inputMode:'numeric',pattern:'[0-9]{1,13}',required:true,maxLength:13,placeholder:'코인 수량'});
+    amount.setAttribute('aria-label','코인 수량');
+    const submit=Object.assign(node('button',receiver?'보내기':'내 잔액에 지급'),{type:'submit'});
+    const progress=node('output','');
+    form.append(amount,submit,progress);
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const value=Number(amount.value);
+      if(pendingCoin){progress.textContent='처리 중이에요.';return;}
+      if(!Number.isSafeInteger(value)||value<1||value>1000000000000){
+        progress.textContent='1코인 이상 입력해 주세요.';
+        return;
+      }
+      const receipt=crypto.randomUUID();
+      if(!socket.emit(event,receiver?[receiver,value,receipt]:[value,receipt])){
+        progress.textContent='연결을 확인한 뒤 다시 시도해 주세요.';
+        return;
+      }
+      pendingCoin={receipt,submit,progress,amount};
+      submit.disabled=true;progress.textContent='처리 중…';
+    };
+    return form;
+  }
+  socket.on('coin-transfer',result=>{
+    if(pendingCoin?.receipt!==result.receipt) return;
+    pendingCoin.submit.disabled=false;
+    pendingCoin.progress.textContent=result.ok?'완료':'잔액과 친구 상태를 확인해 주세요.';
+    if(result.ok) pendingCoin.amount.value='';
+    pendingCoin=undefined;
+  });
   function render(){
     if(!dialog.open) return;
-    const labels={settings:'환경 설정',friend:'친구',friendCard:'친구 프로필',mineGear:'곡괭이 작업대',mineTool:'곡괭이 선택',eggGear:'달빛 보육소',shop:'솔라 만 장비',pulse:'펄스 아레나',feedback:'플레이 후기',install:'설치하기'};
+    const labels={settings:'환경 설정',friend:'친구',friendCard:'친구 프로필',coinTransfer:'코인 보내기',mineGear:'곡괭이 작업대',mineTool:'곡괭이 선택',eggGear:'달빛 보육소',shop:'솔라 만 장비',pulse:'펄스 아레나',feedback:'플레이 후기',install:'설치하기'};
     el('expansion-title').textContent=labels[view];
     if(view==='settings'){
       const size=document.createElement('input');
@@ -236,6 +271,12 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       const npcVoice=button(voiceControl.textContent,()=>{voiceControl.click();render();});
       npcVoice.disabled=voiceControl.disabled;
       content.replaceChildren(rename,sizeLabel,qualityLabel,music,npcVoice);
+      if(account.opAllowed){
+        const toggle=button(account.opCoins?'OP 모드 끄기':'OP 모드 켜기',()=>socket.emit('op-coins',!account.opCoins));
+        toggle.setAttribute('aria-pressed',String(!!account.opCoins));
+        content.append(node('h3','관리자 코인'),toggle,Object.assign(node('p','내 잔액 '+account.coins.toLocaleString('ko-KR')+
+          '코인 · OP를 꺼도 직접 지급한 코인은 남아요.'),{id:'op-wallet'}),coinForm('op-grant'));
+      }
     }else if(view==='friend'){
       const form=document.createElement('form');
       const search=document.createElement('input');
@@ -259,7 +300,13 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       join.disabled=!joinable;
       content.replaceChildren(portrait,node('h3',name),node('p','@'+handle),
         node('p',game==='hub'?'허브에 접속 중':game?'플레이 중 · '+games[game].title:'오프라인'),join,
+        button('코인 보내기',()=>open('coinTransfer')),
         button('친구 목록',()=>open('friend')));
+    }else if(view==='coinTransfer'){
+      if(!friendCard) return;
+      content.replaceChildren(node('p',friendCard.name+' · @'+friendCard.handle),
+        node('p',account.opCoins?'OP 운영 코인으로 보냅니다.':'내 잔액 '+(account.coins??0).toLocaleString('ko-KR')+'코인'),
+        coinForm('coin-transfer',friendCard.handle),button('친구 프로필',()=>open('friendCard')));
     }else if(view==='mineTool'){
       el('expansion-title').textContent='곡괭이 선택';
       const deep=world==='deep';
@@ -280,7 +327,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       const level=deep?account.mine_deep:account.pickaxe??1;
       const tool=mineTool(account,level*(deep?-1:1))??tools[0],next=tools[level];
       const upgrade=button(next?'강화 · '+next.name+' · '+next.cost.toLocaleString('ko-KR')+'코인':'최고 단계',()=>socket.emit('pick-upgrade'));
-      upgrade.disabled=!next||account.coins<next.cost;
+      upgrade.disabled=!next||(!account.opCoins&&account.coins<next.cost);
       const rates=node('ul','');rates.className='ore-rates';
       for(const tier of mineTiers(world).filter(tier=>!tier.hidden)){
         const row=node('li',tier.name+' · HP '+tier.hp.toLocaleString('ko-KR')+' · '+tier.weight/10+'% · '+tier.level+'단계');
@@ -293,7 +340,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
         if(account.mine_attuned) items.push(node('p','심층 승강기 개방 · 철길 끝에서 내려갈 수 있어요.'));
         else{
           const attune=button('알 수 없는 강화 · '+attunePickCost.toLocaleString('ko-KR')+'코인',()=>socket.emit('pick-attune'));
-          attune.disabled=level<7||account.coins<attunePickCost;
+          attune.disabled=level<7||(!account.opCoins&&account.coins<attunePickCost);
           items.push(node('p','7단계 심연 곡괭이에서 특수 강화가 열려요. 강화해도 단계는 그대로예요.'),attune);
         }
       }
@@ -301,7 +348,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
     }else if(view==='eggGear'){
       const level=account.hatch_rig??1,cost=eggRigCost[level],found=countHatches(account.egg_collection);
       const upgrade=button(cost?'운반 장비 강화 · '+cost+'코인':'운반 장비 최고 단계',()=>socket.emit('hatch-upgrade'));
-      upgrade.disabled=!cost||account.coins<cost;
+      upgrade.disabled=!cost||(!account.opCoins&&account.coins<cost);
       const income=button('보육소 수익 받기 · '+found*3+'코인',()=>socket.emit('hatch-income'));
       income.disabled=!found;
       content.replaceChildren(node('p','알은 크고 희귀할수록 무거워요. 장비를 강화하면 더 빨리 운반하고 부화시킬 수 있어요.'),
@@ -407,7 +454,9 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
   const use=()=>{
     if(!action) return;
     if(action[0]==='dialog') open(action[1]);
-    else {voice.unlock();socket.emit(action[0],action[1]);}
+    else if(action[0]==='mine-ore'){
+      if(socket.emit(action[0],action[1])&&player?.mineTool) startMineSwing();
+    }else {voice.unlock();socket.emit(action[0],action[1]);}
   };
   const showDialogue=(speaker,line)=>{
     if(world!=='coast') return;
@@ -487,7 +536,13 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       renderFriends();
     },
     notice(text){if(dialog.open) el('expansion-status').textContent=text;},
-    profile(next){account=next;if(['shop','mineGear','mineTool','eggGear'].includes(view)) render();},
+    profile(next){
+      const opChanged=next.opAllowed!==account.opAllowed||next.opCoins!==account.opCoins;
+      account=next;
+      const wallet=el('op-wallet');
+      if(wallet) wallet.textContent='내 잔액 '+account.coins.toLocaleString('ko-KR')+'코인 · OP를 꺼도 직접 지급한 코인은 남아요.';
+      if(['shop','mineGear','mineTool','eggGear'].includes(view)||view==='settings'&&opChanged) render();
+    },
     build(mode){world=mode;player=null;action=null;nearCafe=false;crabNearby=false;speech.hidden=true;voice.stop();
       if(mode==='arena') firstPerson();
     },
@@ -528,6 +583,7 @@ export function bindExpansion(socket,{clearControls,releasePointer,applySettings
       if(world==='arena'&&/^Digit[1-4]$/.test(code)){socket.emit('pulse-slot',Number(code.at(-1))-1);return true;}
       return false;
     },
+    mineStrike(){if(action?.[0]==='mine-ore') use();},
     enableAim(callback){getAim=callback;},
     shot,
     draw(){

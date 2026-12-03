@@ -399,12 +399,17 @@ export const petCost=160;
 export const teleportPads=[[94,115],[207,112],[64,-42],[-111,43],[-165,-105],[-285,-235],[lighthouseSteps[0],lighthouseSteps[1]+2.8],[129,266],[cafe.x,cafe.z+6],[harborWalkX(2),2],[90,-246],[-248,-204]];
 export const mineOres=[
   [-6,25],[6,22],[-11,13],[12,10],[-17,5],[18,-2],[-9,-7],[9,-13],
-  [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35],[-15,23],[15,20],[15,-33]
+  [-17,-17],[17,-23],[-8,-28],[6,-31],[0,-35],[-15,23],[15,20],[15,-33],
+  [-20,16],[-21,0],[-21,-10],[-22,-22],[-19,-32],[-12,30],[15,30],[21,11],
+  [21,-11],[13,-1],[-6,3],[7,16]
 ];
 export const deepOres=[
   [-6,25],[6,22],[-12,15],[12,13],[-19,6],[18,3],[-10,-4],[10,-7],
-  [-18,-15],[17,-16],[4,-20],[12,-28],[17,-33],[1,-34],[-17,-33]
+  [-18,-15],[17,-16],[4,-20],[12,-28],[17,-33],[1,-34],[-17,-33],
+  [-15,30],[-21,23],[-21,16],[-20,-4],[-20,-19],[-12,-14],[-7,-9],[-6,4],
+  [14,28],[20,27],[21,17],[17,8],[21,-5],[21,-23],[11,-20]
 ];
+export const deepHiddenSlot=14;
 export const mineSites=mode=>mode==='deep'?deepOres:mineOres;
 export const eggNest=[0,18];
 export const eggHatchlings=['모래병아리','달빛오리','바람제비','산호갈매기','유리개구리','주홍쥐','태양공작','오로라 수달'];
@@ -464,43 +469,43 @@ export const crabQuestLines=[
 ];
 export const scenicRoute=[0,9,8,1,7,10,6,11,5];
 export const oreTiers=[
-  {name:'소',weight:390,hp:12,reward:12,level:1,color:0xa8d9eb,scale:.62},
-  {name:'중',weight:245,hp:30,reward:27,level:1,color:0x8befcb,scale:.83},
-  {name:'대',weight:140,hp:66,reward:68,level:2,color:0x6dbeff,scale:1.06},
-  {name:'거대',weight:78,hp:126,reward:148,level:3,color:0xb5a0ff,scale:1.35},
-  {name:'초거대',weight:42,hp:240,reward:300,level:4,color:0xff9ac9,scale:1.74},
-  {name:'신성',weight:20,hp:430,reward:610,level:5,color:0xffd479,scale:2.05},
-  {name:'시크릿',weight:5,hp:780,reward:1450,level:7,color:0xf1ffff,scale:2.44},
-  {name:'성운',weight:50,hp:530,reward:735,level:6,color:0x9f81ed,scale:1.92},
-  {name:'월식',weight:22,hp:980,reward:1850,level:7,color:0x7e99d2,scale:2.27},
-  {name:'오로라 코어',weight:8,hp:1600,reward:2950,level:8,color:0x4fe0c6,scale:2.48}
+  {name:'소',weight:440,hp:12,reward:12,level:1,color:0xa8d9eb,scale:.62},
+  {name:'중',weight:270,hp:30,reward:27,level:1,color:0x8befcb,scale:.83},
+  {name:'대',weight:145,hp:66,reward:68,level:2,color:0x6dbeff,scale:1.06},
+  {name:'거대',weight:80,hp:126,reward:148,level:3,color:0xb5a0ff,scale:1.35},
+  {name:'초거대',weight:43,hp:240,reward:300,level:4,color:0xff9ac9,scale:1.74},
+  {name:'신성',weight:18,hp:430,reward:610,level:5,color:0xffd479,scale:2.05},
+  {name:'시크릿',weight:4,hp:780,reward:1450,level:7,color:0xf1ffff,scale:2.44}
 ];
 export const pickaxes=[
   {name:'기본 곡괭이',damage:12,cost:0}, {name:'청동 곡괭이',damage:21,cost:80},
-  {name:'철 곡괭이',damage:37,cost:195}, {name:'강철 곡괭이',damage:61,cost:410},
-  {name:'별빛 곡괭이',damage:97,cost:830}, {name:'용광 곡괭이',damage:147,cost:1500},
-  {name:'심연 곡괭이',damage:236,cost:2750}, {name:'오로라 곡괭이',damage:350,cost:5400}
+  {name:'철 곡괭이',damage:37,cost:160}, {name:'강철 곡괭이',damage:61,cost:350},
+  {name:'별빛 곡괭이',damage:97,cost:700}, {name:'용광 곡괭이',damage:147,cost:1250},
+  {name:'심연 곡괭이',damage:236,cost:2100}, {name:'오로라 곡괭이',damage:350,cost:3800}
 ];
 export const deepTiers=[
-  {name:'블루 셰일',weight:260,hp:650,reward:610,level:1,color:0x4daac8,scale:1.31},
-  {name:'심층 자수정',weight:235,hp:1220,reward:1120,level:1,color:0xae64ee,scale:1.5},
-  {name:'흑요 결정',weight:190,hp:2400,reward:2150,level:2,color:0x8985de,scale:1.73},
-  {name:'잔광 오팔',weight:142,hp:3900,reward:3600,level:3,color:0x70e9bb,scale:1.91},
-  {name:'심핵 베릴',weight:100,hp:6200,reward:5800,level:4,color:0xf69162,scale:2.07},
-  {name:'중력 프리즘',weight:55,hp:9600,reward:9400,level:5,color:0xedb8ff,scale:2.28},
-  {name:'공허의 왕관',weight:18,hp:15000,reward:15500,level:6,color:0xf1ca77,scale:2.52},
-  {name:'무명의 심장',hp:100000,reward:250000,level:7,color:0xff7de3,scale:3.08,hidden:true}
+  {name:'블루 셰일',weight:220,hp:650,reward:610,level:1,color:0x4daac8,scale:1.31},
+  {name:'심층 자수정',weight:195,hp:1220,reward:1120,level:1,color:0xae64ee,scale:1.5},
+  {name:'흑요 결정',weight:165,hp:2400,reward:2150,level:2,color:0x8985de,scale:1.73},
+  {name:'잔광 오팔',weight:125,hp:3900,reward:3600,level:3,color:0x70e9bb,scale:1.91},
+  {name:'심핵 베릴',weight:80,hp:6200,reward:5800,level:4,color:0xf69162,scale:2.07},
+  {name:'중력 프리즘',weight:45,hp:9600,reward:9400,level:5,color:0xedb8ff,scale:2.28},
+  {name:'공허의 왕관',weight:14,hp:15000,reward:15500,level:6,color:0xf1ca77,scale:2.52},
+  {name:'무명의 심장',hp:100000,reward:250000,level:7,color:0xff7de3,scale:3.08,hidden:true},
+  {name:'성운',weight:82,hp:1780,reward:1610,level:1,color:0x9f81ed,scale:1.92},
+  {name:'월식',weight:48,hp:5100,reward:4900,level:3,color:0x7e99d2,scale:2.27},
+  {name:'오로라 코어',weight:26,hp:12000,reward:12100,level:5,color:0x4fe0c6,scale:2.48}
 ];
 export const deepPickaxes=[
   {name:'심층 곡괭이',damage:280,cost:0,color:0x67d6ed},
-  {name:'흑요 곡괭이',damage:355,cost:4200,color:0xa08de5},
-  {name:'잔광 곡괭이',damage:440,cost:9000,color:0x78e1be},
-  {name:'심핵 곡괭이',damage:540,cost:16500,color:0xf99266},
-  {name:'중력 곡괭이',damage:660,cost:28000,color:0xd6a2fd},
-  {name:'공허 곡괭이',damage:810,cost:46000,color:0x89a0fb},
-  {name:'특이점 곡괭이',damage:1000,cost:74000,color:0xff8ae2}
+  {name:'흑요 곡괭이',damage:355,cost:3000,color:0xa08de5},
+  {name:'잔광 곡괭이',damage:440,cost:6500,color:0x78e1be},
+  {name:'심핵 곡괭이',damage:540,cost:11500,color:0xf99266},
+  {name:'중력 곡괭이',damage:660,cost:19000,color:0xd6a2fd},
+  {name:'공허 곡괭이',damage:810,cost:32000,color:0x89a0fb},
+  {name:'특이점 곡괭이',damage:1000,cost:48000,color:0xff8ae2}
 ];
-export const attunePickCost=4200;
+export const attunePickCost=3000;
 export const attunedPickName='알 수 없는 심연의 시크릿 곡괭이';
 export const mineBench=[8,30];
 export function mineTool(profile,id=profile.mine_tool){
@@ -512,9 +517,10 @@ export function mineTool(profile,id=profile.mine_tool){
 }
 export const mineTiers=mode=>mode==='deep'?deepTiers:oreTiers;
 export function rollOreTier(roll,mode='mine'){
-  const tiers=mineTiers(mode).filter(tier=>!tier.hidden);
+  const tiers=mineTiers(mode);
   let bucket=Math.floor(roll*1000);
   for(const [i,tier] of tiers.entries()){
+    if(tier.hidden) continue;
     bucket-=tier.weight;
     if(bucket<0) return i;
   }

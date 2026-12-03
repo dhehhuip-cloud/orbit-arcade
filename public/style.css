@@ -381,3 +381,7 @@ button.friend-portrait{flex:none;display:grid;place-items:center;width:42px;heig
 #mine-item-slot::before{content:"1";display:inline-grid;place-items:center;width:1.25rem;height:1.25rem;margin-right:.45rem;border-radius:4px;background:#342b59;color:#f4e0a7}
 .world.photo-mode #mine-item-bar{display:none}
 @media(pointer:coarse) and (orientation:landscape){#mine-item-bar{bottom:calc(60px + env(safe-area-inset-bottom))}}
+
+.coin-form{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-block:.65rem}
+.coin-form input{width:clamp(7rem,30vw,12rem)}
+.coin-form output{color:#afe5d5}

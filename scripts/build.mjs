@@ -20,6 +20,7 @@ const files={
   '/avatar-actions.js':['public/avatar-actions.js','text/javascript'],
   '/coast-audio.js':['public/coast-audio.js','text/javascript'],
   '/release-notes.js':['public/release-notes.js','text/javascript'],
+  '/mine-pick-view.js':['public/mine-pick-view.js','text/javascript'],
   '/adventures-view.js':['public/adventures-view.js','text/javascript'],
   '/wind-post-view.js':['public/wind-post-view.js','text/javascript'],
   '/expansion.js':['public/expansion.js','text/javascript'],

@@ -61,7 +61,7 @@ async function coastSocialAction(event,value,{p,account,query,now,events,notice,
       events.push(['cafe-order',{receipt,ok:false}]);
       return notice('가게 안 카운터에서 주문해 주세요.');
     }
-    await buyInventory(account,query,events,refresh,notice,item,receipt,now);
+    await buyInventory(p,account,query,events,refresh,notice,item,receipt,now);
   }
   if(event==='high-five'&&p.mode!=='hub'&&!p.ride&&!p.passenger&&!p.sitting&&p.ground&&
       typeof value==='string'&&sessionFormat.test(value)&&value!==p.id){

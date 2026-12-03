@@ -34,14 +34,15 @@ async function finishItemUse(p,query,account,events,now){
   p.itemUse=null;
 }
 
-async function buyInventory(account,query,events,refresh,notice,item,receipt,now){
+async function buyInventory(p,account,query,events,refresh,notice,item,receipt,now){
   const product=inventoryItems[item];
+  const cost=coinCost(p,product.price);
   const order=await query(`INSERT OR IGNORE INTO orbit_cafe_orders(owner,receipt,item,price,placed)
     SELECT id,?,?,?,? FROM profiles WHERE id=? AND coins>=?
     AND COALESCE((SELECT quantity FROM orbit_bag WHERE owner=? AND item=?),0)<99
     AND (EXISTS(SELECT 1 FROM orbit_bag WHERE owner=? AND item=?) OR
       (SELECT COUNT(*) FROM orbit_bag WHERE owner=?)<10)`,
-    receipt,item,product.price,now,account,product.price,account,item,account,item,account).run();
+    receipt,item,cost,now,account,cost,account,item,account,item,account).run();
   const existing=order.meta.changes||await query('SELECT 1 FROM orbit_cafe_orders WHERE owner=? AND receipt=? AND item=?',account,receipt,item).first();
   events.push(['cafe-order',{receipt,ok:!!existing}]);
   if(existing){

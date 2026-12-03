@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readdir,readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../dist/server/index.js';
-import {attunePickCost,deepLift,deepOres,deepPickaxes,deepTiers,mineBench,mineLift,mineOres,mineSites,mineTiers,rollOreTier,spawn,step} from '../public/world.js';
+import {attunePickCost,deepLift,deepHiddenSlot,deepOres,deepPickaxes,deepTiers,mineBench,mineLift,mineOres,mineSites,mineTiers,rollOreTier,spawn,step} from '../public/world.js';
 
 const sql=new DatabaseSync(':memory:');
 const statements=(text,args=[])=>({
@@ -25,16 +25,20 @@ const DB={prepare:statements,batch:async commands=>{
 }};
 for(const file of (await readdir(new URL('../drizzle',import.meta.url))).sort()){
   if(file.startsWith('0015')) sql.exec("INSERT INTO profiles(id,name,coins,pickaxe) VALUES('legacy-test','Legacy',12345,8)");
+  if(file.startsWith('0016')) sql.exec(`INSERT INTO orbit_veins(scope,slot,tier,hp,reward,miner)
+    VALUES('legacy:mine',3,7,530,735,'legacy-test'),('legacy:deep',14,7,43210,250000,'legacy-test')`);
   sql.exec(await readFile(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 }
 assert.deepEqual({...sql.prepare("SELECT coins,pickaxe,mine_tool,mine_attuned,mine_deep FROM profiles WHERE id='legacy-test'").get()},
   {coins:12345,pickaxe:8,mine_tool:8,mine_attuned:0,mine_deep:0});
 
+assert.equal(sql.prepare("SELECT hp FROM orbit_veins WHERE scope='legacy:mine'").get().hp,0);
+assert.equal(sql.prepare("SELECT hp FROM orbit_veins WHERE scope='legacy:deep'").get().hp,43210);
 let now=1796286600000;
 Date.now=()=>now;
 async function api(path,body,cookie){
   const res=await worker.fetch(new Request('https://local.test/api/'+path,{method:'POST',
-    headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)}),{DB});
+    headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)}),{DB,ORBIT_OP_ACCOUNTS:'coin_admin'});
   assert.equal(res.status,200,await res.clone().text());
   return res;
 }
@@ -94,9 +98,9 @@ assert.equal(a.state.mode,'deep');
 assert.equal(profile(a).mine_deep,1);
 assert.equal(profile(a).mine_tool,-1);
 assert.equal(a.state.oreNodes.length,deepOres.length);
-const secret=deepOres.length-1;
-const hidden=deepTiers.at(-1);
-const hp=()=>sql.prepare('SELECT hp FROM orbit_veins WHERE slot=? AND scope LIKE ?').get(secret,'%:deep').hp;
+const secret=deepHiddenSlot;
+const hidden=deepTiers.find(tier=>tier.hidden);
+const hp=()=>sql.prepare('SELECT hp FROM orbit_veins WHERE slot=? AND scope=?').get(secret,'ORBIT:deep').hp;
 assert.equal(hp(),100000);
 position(a,deepOres[secret]);
 await send(a,'mine-ore',secret);
@@ -141,10 +145,10 @@ await send(a,null,null,1201000);
 assert.equal(hp(),100000);
 for(const mode of ['mine','deep']){
   const layout=mineSites(mode);
-  assert(layout.length*5+1<=100);
-  const tiers=mineTiers(mode).filter(tier=>!tier.hidden);
+  assert(layout.length>=28);
+  const tiers=mineTiers(mode);
   const rolls=Array.from({length:1000},(_,i)=>rollOreTier((i+.5)/1000,mode));
-  tiers.forEach((tier,i)=>assert.equal(rolls.filter(value=>value===i).length,tier.weight));
+  tiers.forEach((tier,i)=>assert.equal(rolls.filter(value=>value===i).length,tier.weight??0));
 }
 const pose={};
 spawn(pose,'deep');
@@ -152,3 +156,37 @@ Object.assign(pose,{x:-17,z:-20,ground:true,input:{x:0,z:-1,jump:false}});
 for(let i=0;i<300;i++) step(pose,.01,now);
 assert(pose.z>-23,'암벽을 걸어서 통과하면 안 됨');
 console.log('PASS 이전 계정 보존, 심층 입장 차단과 7단계 강화, 진화, 곡괭이 선택, 100회 타격, 250,000코인 단일 지급, 재생성, 광맥 확률, 심층 벽 충돌');
+
+const admin=await signUp('coin_admin'),receiver=await signUp('coin_receiver'),stranger=await signUp('coin_stranger');
+assert.equal((await send(admin,'op-coins',true))('profile').opCoins,true);
+assert.equal((await send(receiver,'op-coins',true))('profile')?.opCoins??false,false);
+await send(admin,'friend-request','coin_receiver');
+await send(receiver,'friend-answer',['coin_admin',true]);
+const nonce=crypto.randomUUID();
+await send(admin,'coin-transfer',['coin_receiver',250000,nonce]);
+await send(admin,'coin-transfer',['coin_receiver',250000,nonce]);
+assert.equal(profile(receiver).coins,250000);
+assert.equal(profile(admin).coins,0);
+assert.equal((await send(receiver))('profile').coins,250000);
+const strangerTransfer=await send(admin,'coin-transfer',['coin_stranger',5,crypto.randomUUID()]);
+assert.equal(strangerTransfer('coin-transfer').ok,false);
+assert.equal(profile(stranger).coins,0);
+await send(admin,'travel','mine');
+position(admin,mineBench);
+await send(admin,'pick-upgrade');
+assert.equal(profile(admin).pickaxe,2);
+assert.equal(profile(admin).coins,0);
+assert.equal((await send(admin,'op-coins',false))('profile').opCoins,false);
+const grant=crypto.randomUUID();
+await send(receiver,'op-grant',[999,crypto.randomUUID()]);
+assert.equal(profile(receiver).coins,250000);
+await send(admin,'op-grant',[1900,grant]);
+await send(admin,'op-grant',[1900,grant]);
+assert.equal(profile(admin).coins,1900);
+await send(admin,'coin-transfer',['coin_receiver',100,crypto.randomUUID()]);
+assert.equal(profile(admin).coins,1800);
+assert.equal(profile(receiver).coins,250100);
+const invalid=await send(admin,'coin-transfer',['coin_receiver',99999999,crypto.randomUUID()]);
+assert.equal(invalid('coin-transfer').ok,false);
+assert.equal(profile(receiver).coins,250100);
+console.log('PASS OP 허용 계정, 켜기/끄기, 운영 코인 구매와 무차감 이체, 지급 보존, 일반 이체, 친구·잔액 조건과 중복 방지');

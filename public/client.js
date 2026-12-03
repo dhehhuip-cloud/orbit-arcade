@@ -1,5 +1,6 @@
 import * as T from './three.js';
-import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls,windCards,windRoutes,nearWindCard,isMine,pickaxes,deepPickaxes,deepMineWalls} from './world.js';
+import {makeMinePick,mineSwing,animatePickDetail} from './mine-pick-view.js';
+import {games,maps,tokens,portals,finishes,wardrobe,step,beacons,outpostBuildings,coastStops,coastHeight,coastSolid,coastShore,atLighthouseDeck,scenicRoute,pulseTools,arenaWalls,windCards,windRoutes,nearWindCard,isMine,deepMineWalls} from './world.js';
 import {buildCoast} from './coast.js';
 import {vehicleModel,animateVehicle,decorateCoast,buildHouse,buildMetro} from './experiences.js';
 import {createMotionClock,createRemoteMotion,positionPassenger} from './motion.js';
@@ -209,33 +210,17 @@ function mesh(group,geometry,color,x,y,z,glow=0) {
   return object;
 }
 const box=(group,x,y,z,w,h,d,color)=>mesh(group,new T.BoxGeometry(w,h,d),color,x,y,z);
-function makeMinePick(parent){
-  const pick=new T.Group();
-  const handle=mesh(pick,new T.CylinderGeometry(.036,.042,.78,10),0x775643,0,.29,0);
-  handle.material.roughness=.81;
-  const grip=mesh(pick,new T.CylinderGeometry(.048,.047,.24,12),0x2f3047,0,.015,0);
-  grip.material.roughness=.98;
-  const shape=new T.Shape();
-  shape.moveTo(-.39,.49);shape.quadraticCurveTo(-.18,.72,0,.71);
-  shape.quadraticCurveTo(.22,.69,.37,.52);
-  shape.lineTo(.42,.44);shape.quadraticCurveTo(.23,.52,0,.56);
-  shape.quadraticCurveTo(-.22,.6,-.39,.49);
-  const blade=mesh(pick,new T.ExtrudeGeometry(shape,{depth:.058,bevelEnabled:true,bevelSize:.015,bevelThickness:.019,bevelSegments:2,steps:1}),0x94abba,0,0,-.025);
-  blade.material.metalness=.62;
-  blade.material.roughness=.33;
-  pick.userData.blade=blade.material;
-  parent.add(pick);
-  return pick;
+let cameraPick=null,mineSwingAt=-Infinity;
+function showMinePick(parent,pick,toolId){
+  if(pick?.userData.id===toolId) return pick;
+  if(pick) dispose(pick);
+  return makeMinePick(parent,toolId);
 }
-function drawMinePick(model,toolId){
-  if(model.userData.tool===toolId) return;
-  model.userData.tool=toolId;
-  const tool=toolId<0?deepPickaxes[-toolId-1]:pickaxes[toolId-1];
-  model.userData.blade.color.setHex(tool?.color??0x94abba);
+function startMineSwing(){
+  const now=performance.now();
+  if(now-mineSwingAt>=300) mineSwingAt=now;
 }
-const cameraPick=makeMinePick(camera);
-cameraPick.visible=false;
-cameraPick.scale.setScalar(.66);
+
 
 function sign(group,label,x,y,z,color='white',scale=1) {
   const canvas=document.createElement('canvas');
@@ -296,8 +281,11 @@ function dispose(group) {
   group.traverse(obj=>{
     if(obj.isInstancedMesh) obj.dispose();
     obj.geometry?.dispose();
-    obj.material?.map?.dispose();
-    obj.material?.dispose();
+    const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+    for(const material of materials){
+      material?.map?.dispose();
+      material?.dispose();
+    }
   });
 }
 function syncScreens(){
@@ -356,7 +344,8 @@ function build(next) {
   el('coast-district').textContent='';
   el('coast-route').textContent='';
   const inGame=mode!=='hub';
-  cameraPick.visible=false;
+  if(cameraPick) cameraPick.visible=false;
+  mineSwingAt=-Infinity;
   if(inGame) wardrobeScreen.hidden=true;
   yaw=0;
   pitch=-.17;
@@ -599,7 +588,7 @@ socket.on('profile',data=>{
   expansion.profile(data);
   if(changedOutfit) outfit=data.color;
   el('name').value=data.name;
-  el('credits').textContent='◈ '+data.coins;
+  el('credits').textContent=data.opCoins?'◈ 무제한 · OP':'◈ '+data.coins.toLocaleString('ko-KR');
   renderShop();
   if(changedOutfit&&!wardrobeScreen.hidden) updatePreview();
   if(el('details').open) el('play').disabled=false;
@@ -1215,7 +1204,7 @@ function showConversation({speaker,line,npc,quest,cafe,shop}){
   },29);
 }
 const expansion=bindExpansion(socket,{
-  releasePointer,clearControls,showConversation,
+  releasePointer,clearControls,showConversation,startMineSwing,
   applySettings(){
     for(const avatar of chars.values()) avatar.tag?.scale.set(2.66*expansion.settings.nick,.497*expansion.settings.nick,1);
     if(renderer&&renderer.getPixelRatio()>resolutionCap()) renderer.setPixelRatio(resolutionCap());
@@ -1228,6 +1217,21 @@ expansion.enableAim(()=>[Math.atan2(Math.sin(yaw),Math.cos(yaw)),pitch]);
 viewport.addEventListener('pointerdown',event=>{
   if(mode==='arena'&&event.pointerType==='mouse'&&event.button===0&&!photo) expansion.shot();
 });
+let mineClick;
+viewport.addEventListener('pointerdown',event=>{
+  if(event.button!==0||event.pointerType!=='mouse'||!isMine(mode)||photo) return;
+  mineClick={id:event.pointerId,x:event.clientX,y:event.clientY,moved:0};
+});
+viewport.addEventListener('pointermove',event=>{
+  if(mineClick?.id===event.pointerId) mineClick.moved+=Math.hypot(event.movementX,event.movementY);
+});
+viewport.addEventListener('pointerup',event=>{
+  const click=mineClick;
+  mineClick=null;
+  if(click?.id===event.pointerId&&click.moved<8&&Math.hypot(event.clientX-click.x,event.clientY-click.y)<8&&
+    isMine(mode)&&!photo&&el('chat-body').hidden&&!document.querySelector('dialog[open]')) expansion.mineStrike();
+});
+viewport.addEventListener('pointercancel',()=>{mineClick=null;});
 function resolutionCap(){
   const quality=expansion.settings.quality;
   const touch=matchMedia('(pointer:coarse)').matches;
@@ -1482,15 +1486,21 @@ if(renderer) {
       animateAvatar(avatar,pose,actionTime,dt,speed,partnerAvatar?.pose,pairTime);
       if(isMine(mode)&&pose.mineTool){
         const hand=avatar.arms[1];
-        if(!avatar.minePick) avatar.minePick=makeMinePick(hand);
-        const pick=avatar.minePick;
-        drawMinePick(pick,pose.mineTool);
-        const progress=(actionTime-(pose.lastPick??0))/320;
-        const swing=progress>=0&&progress<1?Math.sin(Math.PI*progress):0;
+        const pick=avatar.minePick=showMinePick(hand,avatar.minePick,pose.mineLook??pose.mineTool);
+        // Use confirmed hit timestamps for other players, even if a packet arrives after the first animation frame.
+        if(!local&&pose.lastPick&&avatar.lastMineHit!==pose.lastPick){
+          if(avatar.lastMineHit!==undefined||serverTime-pose.lastPick<700) avatar.mineSwingAt=time;
+          avatar.lastMineHit=pose.lastPick;
+        }
+        const swing=mineSwing(time-(local?mineSwingAt:avatar.mineSwingAt??-Infinity));
+        const reach=.91+swing*.39;
+        hand.rotation.set(-reach,-swing*.20,-.15-swing*.09);
+        avatar.arms[0].rotation.x-=Math.max(0,swing)*.30;
+        shell.rotation.z+=swing*.13;
         pick.visible=true;
-        pick.position.set(.025,-.48,.04);
-        pick.rotation.set(-1.28,.06,-.19);
-        hand.rotation.x-=.63+swing*1.23;
+        pick.position.set(.012,-.467,.022);
+        pick.rotation.set(reach+.22+swing*.95,.16,swing*.24);
+        animatePickDetail(pick,time,swing);
       }else if(avatar.minePick) avatar.minePick.visible=false;
       if(pose.ride===4){
         const turn=pose.heading-(avatar.carHeading??pose.heading);
@@ -1575,14 +1585,15 @@ if(renderer) {
       camera.lookAt(look);
       const showingItem=firstPerson&&!conversation&&!photo&&!mine.ride&&!mine.passenger;
       const eating=mine.heldItem===3;
-      cameraPick.visible=showingItem&&isMine(mode)&&!!mine.mineTool;
-      if(cameraPick.visible){
-        drawMinePick(cameraPick,mine.mineTool);
-        const progress=(serverTime-(mine.lastPick??0))/320;
-        const swing=progress>=0&&progress<1?Math.sin(Math.PI*progress):0;
-        cameraPick.position.set(.28,-.46-.05*swing,-.74);
-        cameraPick.rotation.set(-.23-1.20*swing,-.24,-.27);
-      }
+      if(showingItem&&isMine(mode)&&mine.mineTool){
+        cameraPick=showMinePick(camera,cameraPick,mine.mineLook??mine.mineTool);
+        cameraPick.visible=true;
+        const swing=mineSwing(time-mineSwingAt);
+        cameraPick.scale.setScalar(.62);
+        cameraPick.position.set(.33-.12*swing,-.39+.037*swing,-.79-.21*swing);
+        cameraPick.rotation.set(-.16-swing*.83,-.20+swing*.2,-.23-swing*.57);
+        animatePickDetail(cameraPick,time,swing);
+      }else if(cameraPick) cameraPick.visible=false;
       heldCup.visible=showingItem&&mine.heldItem!=null&&mine.heldItem<3;
       heldFood.visible=showingItem&&eating;
       if(heldCup.visible||heldFood.visible){

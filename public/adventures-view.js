@@ -197,7 +197,34 @@ export function mineScene(stage,box,sign,mode){
     gem.visible=false;
     return {root,gem,colors,tier:-1,rock};
   });
+  const sparkCount=14;
+  const sparkGeometry=new T.BufferGeometry();
+  const points=new Float32Array(sparkCount*3);
+  sparkGeometry.setAttribute('position',new T.BufferAttribute(points,3));
+  const sparks=new T.Points(sparkGeometry,new T.PointsMaterial({
+    color:deep?0xb9a5ff:0xffd397,size:.18,transparent:true,depthWrite:false,blending:T.AdditiveBlending
+  }));
+  sparks.visible=false;
+  sparks.frustumCulled=false;
+  stage.add(sparks);
   return (time,p)=>{
+    const age=time-(p.lastPick??0),strike=age/330;
+    const origin=mineSites(mode)[p.pickHit];
+    sparks.visible=!!origin&&strike>=0&&strike<1;
+    if(sparks.visible){
+      const [x,z]=origin;
+      const shade=tiers[p.oreNodes?.find(ore=>ore.slot===p.pickHit)?.tier]?.color;
+      if(shade!==undefined) sparks.material.color.setHex(shade);
+      sparks.material.opacity=(1-strike)*.92;
+      for(let i=0;i<sparkCount;i++){
+        const angle=i*2.4+(p.pickHit??0);
+        const radius=(.36+i%4*.14)*strike;
+        points[i*3]=x+Math.cos(angle)*radius;
+        points[i*3+1]=.87+strike*(.61+i%5*.16)-strike*strike*.61;
+        points[i*3+2]=z+Math.sin(angle)*radius;
+      }
+      sparkGeometry.attributes.position.needsUpdate=true;
+    }
     for(const lamp of lamps) lamp.intensity=31*(1-T.MathUtils.smoothstep(Math.abs(p.z-lamp.position.z),18,36));
     for(const ore of p.oreNodes??[]){
       const model=models[ore.slot];
